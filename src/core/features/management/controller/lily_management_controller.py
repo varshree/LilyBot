@@ -1031,12 +1031,6 @@ async def evaluate_staff_quota(interaction: discord.Interaction, role: discord.R
         embeds=[]
 
         for i, quota in enumerate(quotas):
-            results = await bot_db.evaluate_quotas(interaction.guild.id, quota_id=quota.id)
-
-            passed_staff_str = ", ".join(r.staff.mention for r in results if r.passed) or "None"
-            failed_staff_str = ", ".join(r.staff.mention for r in results if not r.passed) or "None"
-            passed_count = sum(1 for r in results if r.passed)
-
             embed = discord.Embed(
                 color=0xFFFFFF,
                 description=(
@@ -1044,6 +1038,21 @@ async def evaluate_staff_quota(interaction: discord.Interaction, role: discord.R
                     if i == 0 else None
                 )
             )
+
+            if not quota.active:
+                embed.add_field(
+                    name="Note", value="This quota is inactive. Evaluation has been skipped."
+                )
+
+                embeds.append(embed)
+
+                continue
+
+            results = await bot_db.evaluate_quotas(interaction.guild.id, quota_id=quota.id)
+
+            passed_staff_str = ", ".join(r.staff.mention for r in results if r.passed) or "None"
+            failed_staff_str = ", ".join(r.staff.mention for r in results if not r.passed) or "None"
+            passed_count = sum(1 for r in results if r.passed)
 
             embed.add_field(
                 name=f"Passed ({passed_count})",
