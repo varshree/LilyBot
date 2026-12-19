@@ -2306,6 +2306,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             min_msg=min_msg,
             min_ms=min_ms,
             check_by=check_by,
+            active=True
         )
 
     async def get_quotas(
@@ -2331,7 +2332,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         rows = await self.fetch_all(
             f"""
             SELECT quota_id, guild_id, role_id, min_msg, min_ms,
-                   on_quota_passed, on_quota_failed, check_by
+                   on_quota_passed, on_quota_failed, check_by, active
             FROM staff_quota
             {'WHERE ' + ' AND '.join(conditions) if conditions else ''}
             ORDER BY quota_id
@@ -2411,13 +2412,15 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             conditions.append("q.quota_id = ?")
             params.append(quota_id)
 
+        conditions.append("q.active = 1")
+
         rows = await self.fetch_all(
             f"""
             SELECT
                 s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                 s.responsibility, s.avatar_url,
                 q.quota_id, q.role_id, q.min_msg, q.min_ms,
-                q.on_quota_passed, q.on_quota_failed, q.check_by,
+                q.on_quota_passed, q.on_quota_failed, q.check_by,q.active,
                 COALESCE(msg.daily_messages, 0)   AS daily_messages,
                 COALESCE(msg.weekly_messages, 0)  AS weekly_messages,
                 COALESCE(msg.monthly_messages, 0) AS monthly_messages
@@ -2513,6 +2516,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 q.quota_id        AS q_quota_id,
                 q.guild_id        AS q_guild_id,
                 q.role_id         AS q_role_id,
+                q.active          AS q_active,
                 q.min_msg         AS q_min_msg,
                 q.min_ms          AS q_min_ms,
                 q.on_quota_passed AS q_on_quota_passed,
@@ -2544,6 +2548,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                         id=row["q_quota_id"],
                         guild_id=row["q_guild_id"],
                         role_id=row["q_role_id"],
+                        active=row["q_active"],
                         min_msg=row["q_min_msg"],
                         min_ms=row["q_min_ms"],
                         on_quota_passed=row["q_on_quota_passed"],

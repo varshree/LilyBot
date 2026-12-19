@@ -20,6 +20,8 @@ from ..components.staff_management_components import (
     StaffDataView
 )
 
+from src.core.database.integrations.models import QuotaResult, StaffQuota
+
 import discord
 import asyncio
 import logging
@@ -1161,10 +1163,10 @@ async def get_staffs_timezone_coverage(interaction: discord.Interaction) -> None
         await interaction.followup.send(embed=simple_embed("Failed to generate timezone coverage chart.", "cross"))
 
 async def _record_quota_history(
-    bot_db,
+    bot_db: BotGlobalsDatabaseAccess,
     guild_id: int,
     quota_id: int,
-    results,
+    results: list[QuotaResult],
     timestamp: str,
 ) -> None:
     for r in results:
@@ -1194,7 +1196,7 @@ async def automatic_quota_evaluator(check_by: str, bot):
         logger.exception(f"[AutomaticQuotaEvaluator] Failed to fetch quotas for check_by={check_by}")
         return
 
-    quotas_by_guild: dict[int, list] = {}
+    quotas_by_guild: dict[int, list[StaffQuota]] = {}
     for quota in quotas:
         quotas_by_guild.setdefault(quota.guild_id, []).append(quota)
 
@@ -1222,6 +1224,8 @@ async def automatic_quota_evaluator(check_by: str, bot):
                 logger.warning(f"[AutomaticQuotaEvaluator] Invalid webhook URL for guild_id={guild_id}, history will still be recorded")
 
         for quota in guild_quotas:
+            if not quota.active:
+                continue
             try:
                 results = await bot_db.evaluate_quotas(guild_id, quota_id=quota.id)
 

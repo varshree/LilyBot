@@ -349,6 +349,7 @@ class StaffQuota:
     id: int
     guild_id: int
     role_id: int
+    active: bool
     min_msg: Optional[int] = None
     min_ms: Optional[int] = None
     on_quota_passed: Optional[str] = None
@@ -361,6 +362,7 @@ class StaffQuota:
             id=row["quota_id"],
             guild_id=row["guild_id"],
             role_id=row["role_id"],
+            active=bool(row["active"]),
             min_msg=row["min_msg"],
             min_ms=row["min_ms"],
             on_quota_passed=row["on_quota_passed"],
