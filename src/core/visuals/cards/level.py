@@ -97,7 +97,7 @@ async def create_level_card(
 
         nameplate = nameplate.resize((new_w, new_h), Image.Resampling.LANCZOS)
 
-        left = (new_w - CARD_W) // 2
+        left = new_w - CARD_W 
         top = (new_h - CARD_H) // 2
         nameplate = nameplate.crop((left, top, left + CARD_W, top + CARD_H))
 
