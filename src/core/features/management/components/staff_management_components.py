@@ -1420,7 +1420,6 @@ class EditQuotaModal(QuotaModal):
             await interaction.response.send_message(embed=simple_embed(str(e), "cross"), ephemeral=True)
             return
 
-
 class EditQuotaChannels(discord.ui.Modal):
     def __init__(self, view: QuotaList) -> None:
         super().__init__(title="Quota Channels")
@@ -1463,7 +1462,6 @@ class EditQuotaChannels(discord.ui.Modal):
             view=QuotaList(self.view.guild_id, self.view.interactor, self.view.quotas, channel_ids, self.view.page),
             allowed_mentions=discord.AllowedMentions.none(),
         )
-
 
 class QuotaView(discord.ui.LayoutView):
     def __init__(self, guild_id: int, interactor: int) -> None:
@@ -1524,7 +1522,9 @@ class QuotaList(QuotaView):
                 discord.ui.Section(
                     discord.ui.TextDisplay(
                         content=(
-                            f"### {emoji["pin"]}Quota #{quota.id} • <@&{quota.role_id}>\n"
+                            f"### {emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>\n"
+                            if quota.active
+                            else f"### ~~{emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>~~ — `INACTIVE`\n"
                             f"> {emoji["member"]} Messages: `{quota.min_msg or 0}` • {emoji["ban_hammer"]} Mod Stats: `{quota.min_ms or 0}`\n"
                             f"> {emoji["clock"]} Check: **{self.PERIODS.get(quota.check_by or '7d', 'Weekly')}**"
                         )
