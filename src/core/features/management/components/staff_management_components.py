@@ -1522,11 +1522,13 @@ class QuotaList(QuotaView):
                 discord.ui.Section(
                     discord.ui.TextDisplay(
                         content=(
-                            f"### {emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>\n"
-                            if quota.active
-                            else f"### ~~{emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>~~ — `INACTIVE`\n"
-                            f"> {emoji["member"]} Messages: `{quota.min_msg or 0}` • {emoji["ban_hammer"]} Mod Stats: `{quota.min_ms or 0}`\n"
-                            f"> {emoji["clock"]} Check: **{self.PERIODS.get(quota.check_by or '7d', 'Weekly')}**"
+                            (
+                                f"### {emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>\n"
+                                if quota.active
+                                else f"### ~~{emoji['pin']} Quota #{quota.id} • <@&{quota.role_id}>~~ — `INACTIVE`\n"
+                            )
+                            + f"> {emoji['member']} Messages: `{quota.min_msg or 0}` • {emoji['ban_hammer']} Mod Stats: `{quota.min_ms or 0}`\n"
+                            + f"> {emoji['clock']} Check: **{self.PERIODS.get(quota.check_by or '7d', 'Weekly')}**"
                         )
                     ),
                     accessory=manage,
