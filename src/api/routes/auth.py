@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+from urllib.parse import urlencode
+
+import aiohttp
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from oauthcord import Client, OauthCordException, Scope, utils
+from ..dependencies import LilyBot
+
+
+logger = logging.getLogger("lily.auth")
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def create_oauth_client() -> Client | None:
+    client_id = os.getenv("DISCORD_CLIENT_ID")
+    client_secret = os.getenv("DISCORD_CLIENT_SECRET")
+    redirect_uri = os.getenv("DISCORD_REDIRECT_URI")
+
+    if not (client_id and client_secret and redirect_uri):
+        logger.warning("Discord OAuth is not fully configured; sign in disabled.")
+        return None
+
+    return Client(
+        client_id=client_id,
+        client_secret=client_secret,
+        redirect_uri=redirect_uri,
+        scopes=[Scope.IDENTIFY],
+    )
+
+
+def get_oauth(request: Request) -> Client:
+    client = getattr(request.app.state, "oauth", None)
+    if client is None:
+        raise HTTPException(503, "Discord sign in is not configured")
+    return client
+
+
+def frontend_redirect(error: str | None = None) -> RedirectResponse:
+    url = os.getenv("FRONTEND_URL", "/")
+    if error:
+        url += "?" + urlencode({"auth_error": error})
+    return RedirectResponse(url, status_code=303)
+
+
+@router.get("/discord/login")
+async def login(request: Request, oauth: Client = Depends(get_oauth)):
+    state = utils.generate_state()
+    request.session["oauth_state"] = state
+    return RedirectResponse(oauth.get_authorization_url(state=state, prompt="none"))
+
+
+@router.get("/discord/callback")
+async def callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    oauth: Client = Depends(get_oauth),
+):
+    expected = request.session.pop("oauth_state", None)
+    if not (state and expected and secrets.compare_digest(state.encode(), expected.encode())):
+        return frontend_redirect("invalid_state")
+
+    if error or not code:
+        return frontend_redirect("access_denied")
+
+    try:
+        session = await oauth.exchange_token(code)
+        user = await session.get_current_user()
+    except (OauthCordException, aiohttp.ClientError, TimeoutError):
+        logger.exception("Discord OAuth exchange failed")
+        return frontend_redirect("exchange_failed")
+
+    request.session["user"] = {
+        "id": str(user.id), 
+        "username": user.username,
+        "global_name": user.global_name,
+        "avatar_url": str(user.avatar),
+    }
+    return frontend_redirect()
+
+
+def current_user(request: Request) -> dict:
+    user = request.session.get("user")
+    if not user:
+        raise HTTPException(401, "Not signed in")
+    return user
+
+
+@router.get("/me")
+async def me(user: dict = Depends(current_user)):
+    return user
+
+@router.get("/guilds")
+async def my_guilds(bot: LilyBot, user: dict = Depends(current_user)):
+    guilds = (bot.get_guild(int(i)) for i in user.get("guild_ids", []))
+    return [
+        {
+            "id": str(g.id),
+            "name": g.name,
+            "icon_url": g.icon.url if g.icon else None,
+        }
+        for g in guilds
+        if g
+    ]
+
+@router.post("/logout", status_code=204)
+async def logout(request: Request) -> None:
+    request.session.clear()
