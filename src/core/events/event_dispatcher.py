@@ -44,6 +44,9 @@ class Events(str, Enum):
     STAFF_UPDATE = "on_staff_update"
 
 
+    MESSAGE_DELETE = "on_message_delete"
+
+
 class EventDispatcher:
     def __init__(self) -> None:
         self._events: Set[str] = set()
