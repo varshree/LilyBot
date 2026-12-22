@@ -1,6 +1,7 @@
 requests
 pytz
 discord.py @ git+https://github.com/varshree/discord.py.git
+oauthcord.py @ git+https://github.com/Soheab/oauthcord.py
 rapidfuzz
 pillow
 word2number
@@ -21,3 +22,4 @@ pyyaml
 sqlalchemy
 fastapi
 uvicorn
+itsdangerous
