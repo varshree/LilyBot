@@ -1,15 +1,21 @@
 import os
 import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
+import uvicorn
+from dotenv import load_dotenv
+from fastapi import FastAPI
+
+from src.api.app import create_app
 from src.core.backups import ObjectStorageService
 from src.core.bot import set_instance
-from src.lily import Lily
 from src.core.events.event_dispatcher import dispatcher
+from src.lily import Lily
+
 import src.core.events
 
-from dotenv import load_dotenv
-from pathlib import Path
 
 load_dotenv()
 
@@ -17,80 +23,69 @@ logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] %(name)s: %(message)s",
 )
+
 logger = logging.getLogger("lily")
 
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = BASE_DIR / "storage" / "configs" / "Configs.db"
 
-async def lily_bot():
-    bot = Lily(events=dispatcher)
-    set_instance(bot=bot)
 
+def on_bot_exit(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception():
+        logger.critical("Bot crashed", exc_info=task.exception())
+
+
+def start_backups(app: FastAPI) -> None:
+    endpoint_url = os.getenv("OBJECT_STORAGE_ENDPOINT_URL")
+    access_key = os.getenv("AWS_ACCESS_KEY_ID")
+    secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+    region = os.getenv("REGION_NAME")
+    bucket = os.getenv("BUCKET")
+
+    if not (endpoint_url and access_key and secret_key and region and bucket):
+        logger.warning("Object storage is not fully configured; backups disabled.")
+        return
+
+    storage = ObjectStorageService(
+        endpoint_url=endpoint_url,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        region_name=region,
+        bucket=bucket,
+    )
+    storage.start_backup_scheduler(CONFIG_PATH)
+    app.state.object_storage = storage
+    logger.info("Backing up %s every 6 hours.", CONFIG_PATH)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     token = os.getenv("token")
     if not token:
         raise ValueError("TOKEN environment variable is missing")
 
+    bot = Lily(events=dispatcher)
+    set_instance(bot=bot)
+    app.state.bot = bot
+
+    start_backups(app)
 
     logger.info("Starting Lily")
+    bot_task = asyncio.create_task(bot.start(token=token))
+    bot_task.add_done_callback(on_bot_exit)
+    app.state.bot_task = bot_task
 
-    """ 
-    Note: 
-        * You can obviously implement your own backup system, If the bot is used by a big server
-        * I went with this approach on storing it on a object storage because I want backups to happen outside of the VPS
-        * You can also put this inside src/lily.py and use discord.py library tasks instead, If you prefer. Just upto you
-
-        from discord.ext import tasks
-
-        @tasks.loop(hours=6)
-        async def backup(self):
-            await _s3.backup_job(
-                file_path
-            )
-
-        Don't forgot to start this task using `self.backup.start()`
-
-        * If no environment variables has been set up, the backup won't start         
-    """
-
-    endpoint_url = os.getenv("OBJECT_STORAGE_ENDPOINT_URL")
-    aws_access_key_id = os.getenv("AWS_ACCESS_KEY_ID")
-    aws_secret_access_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-    region_name = os.getenv("REGION_NAME")
-    bucket = os.getenv("BUCKET")
-
-    BASE_DIR = Path(__file__).resolve().parent
-    path = BASE_DIR / "storage" / "configs" / "Configs.db"
-
-    if (
-        not endpoint_url
-        or not aws_access_key_id
-        or not aws_secret_access_key
-        or not region_name
-        or not bucket
-    ):
-        logger.warning(
-            "Object storage configuration is incomplete. "
-            "Automatic database backups are disabled."
-        )
-    else:
-        _s3 = ObjectStorageService(
-            endpoint_url=endpoint_url,
-            aws_access_key_id=aws_access_key_id,
-            aws_secret_access_key=aws_secret_access_key,
-            region_name=region_name,
-            bucket=bucket,
-        )
-
-        _s3.start_backup_scheduler(
-            path
-        )
-
-        logger.info(
-            "Backup scheduling started. %s will be backed up every 6 hours.",
-            path,
-        )
-
-    await bot.start(token=token)
-
-    
+    try:
+        yield
+    finally:
+        logger.info("Shutting down Lily")
+        await bot.close()
+        with suppress(asyncio.CancelledError):
+            await bot_task
 
 
-asyncio.run(lily_bot())
+app = create_app(lifespan)
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000, workers=1, log_level="info")
