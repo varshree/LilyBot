@@ -1,11 +1,21 @@
-import "./App.css";
+import { Routes, Route } from "react-router";
 
-function App() {
+import MainLayout from "./Layout";
+
+import Home from "./pages/Home";
+import Commands from "./pages/Commands";
+import Modules from "./pages/Modules";
+import Policies from "./pages/Policy";
+
+export default function App() {
   return (
-    <main>
-      <h1>Hello, React!</h1>
-    </main>
+    <Routes>
+      <Route element={<MainLayout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/commands" element={<Commands />} />
+        <Route path="/modules" element={<Modules />} />
+        <Route path="/policies" element={<Policies />} />
+      </Route>
+    </Routes>
   );
 }
-
-export default App;
