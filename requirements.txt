@@ -19,3 +19,5 @@ pilmoji
 unidecode
 pyyaml
 sqlalchemy
+fastapi
+uvicorn
