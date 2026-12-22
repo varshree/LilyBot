@@ -2,6 +2,8 @@ import Button from "../button/Button";
 import styles from "./Actor.module.css";
 import { FaDiscord, FaGithub } from "react-icons/fa6";
 
+import { INVITE_URL } from "../../configs/data";
+
 export default function Actor() {
   return (
     <section className={styles.card}>
@@ -24,17 +26,13 @@ export default function Actor() {
         </p>
 
         <div className={styles.actions}>
-          <Button
-            variant="primary"
-            icon={<FaDiscord />}
-            href="https://discord.com/oauth2/authorize?client_id=1516297235384762489&permissions=2279554899373264&integration_type=0&scope=bot"
-          >
+          <Button variant="primary" icon={<FaDiscord />} href={INVITE_URL}>
             Add to Discord
           </Button>
 
           <Button
             variant="secondary"
-            href="https://github.com/ittzspsv/LilyBot"
+            href="https://github.com/varshree/LilyBot"
             icon={<FaGithub />}
           >
             Source Code

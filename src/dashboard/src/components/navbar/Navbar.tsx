@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Menu, X } from "lucide-react";
+import { LayoutDashboard, Menu, X } from "lucide-react";
 import { FaDiscord } from "react-icons/fa6";
 import Button from "../button/Button";
+import ProfileMenu from "./ProfileMenu";
+import { LOGIN_URL, useAuth } from "../../hooks/useAuth";
 import styles from "./Navbar.module.css";
 
-const INVITE_URL =
-  "https://discord.com/oauth2/authorize?client_id=1516297235384762489&permissions=2279554899373264&integration_type=0&scope=bot";
+import { NAV_LINKS } from "../../configs/navbar";
 
-const LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/commands", label: "Commands" },
-  { href: "/modules", label: "Modules" },
-  { href: "/policies", label: "Policies" },
-];
+const DASHBOARD_PATH = "/dashboard";
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const { pathname } = useLocation();
+  const { user, logout } = useAuth();
 
   const closeMenu = () => setIsOpen(false);
 
@@ -35,11 +32,20 @@ export default function Navbar() {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
-  const invite = (
-    <Button size="sm" href={INVITE_URL} icon={<FaDiscord />}>
-      Invite Bot
-    </Button>
-  );
+  const authButton =
+    user === undefined ? null : user ? (
+      <Button
+        size="sm"
+        href={DASHBOARD_PATH}
+        icon={<LayoutDashboard size={16} />}
+      >
+        Dashboard
+      </Button>
+    ) : (
+      <Button size="sm" href={LOGIN_URL} icon={<FaDiscord />}>
+        Login
+      </Button>
+    );
 
   return (
     <nav className={styles.navbar} aria-label="Main">
@@ -58,7 +64,7 @@ export default function Navbar() {
           id="primary-navigation"
           className={`${styles.links} ${isOpen ? styles.open : ""}`}
         >
-          {LINKS.map(({ href, label }) => (
+          {NAV_LINKS.map(({ href, label }) => (
             <Link
               key={href}
               to={href}
@@ -70,21 +76,29 @@ export default function Navbar() {
             </Link>
           ))}
 
-          <div className={styles.inviteMobile}>{invite}</div>
+          <div className={styles.mobileAuth} onClick={closeMenu}>
+            {authButton}
+          </div>
         </div>
 
-        <div className={styles.invite}>{invite}</div>
+        <div className={styles.actions}>
+          <div className={styles.desktopAuth}>{authButton}</div>
 
-        <button
-          type="button"
-          className={styles.menuButton}
-          onClick={() => setIsOpen((open) => !open)}
-          aria-label="Toggle navigation"
-          aria-expanded={isOpen}
-          aria-controls="primary-navigation"
-        >
-          {isOpen ? <X size={22} /> : <Menu size={22} />}
-        </button>
+          {user && (
+            <ProfileMenu user={user} onOpen={closeMenu} onLogout={logout} />
+          )}
+
+          <button
+            type="button"
+            className={styles.menuButton}
+            onClick={() => setIsOpen((open) => !open)}
+            aria-label="Toggle navigation"
+            aria-expanded={isOpen}
+            aria-controls="primary-navigation"
+          >
+            {isOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
+        </div>
       </div>
     </nav>
   );

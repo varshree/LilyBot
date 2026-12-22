@@ -57,31 +57,100 @@
     background-color 0.2s ease;
 }
 
-.link:hover,
 .linkActive {
   color: var(--color-text-primary);
   background-color: var(--hover);
 }
 
+.link:hover {
+  color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
 .brand:focus-visible,
 .link:focus-visible,
-.menuButton:focus-visible {
+.menuButton:focus-visible,
+.profileButton:focus-visible,
+.logout:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-.invite {
+.actions {
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.inviteMobile,
+.mobileAuth,
 .menuButton {
   display: none;
 }
 
-.link:hover {
-  color: var(--color-primary);
-  background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
+.profile {
+  position: relative;
+}
+
+.profileButton {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.profileButton img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 14px);
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+  animation: drop 0.18s ease-out;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.identity span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.logout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.logout:hover {
+  background-color: var(--hover);
 }
 
 @media (max-width: 760px) {
@@ -92,7 +161,7 @@
     border-radius: 16px;
   }
 
-  .invite {
+  .desktopAuth {
     display: none;
   }
 
@@ -137,7 +206,7 @@
     border-radius: 10px;
   }
 
-  .inviteMobile {
+  .mobileAuth {
     display: grid;
     margin-top: 6px;
   }
@@ -151,20 +220,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .link,
-  .avatar,
-  .menuButton {
+  .link {
     transition: none;
   }
 
-  .link:hover,
-  .link:active,
-  .menuButton:active,
-  .brand:hover .avatar {
-    transform: none;
-  }
-
-  .links.open {
+  .links.open,
+  .dropdown {
     animation: none;
   }
 }
