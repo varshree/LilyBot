@@ -2,6 +2,7 @@ from typing import Optional
 from discord import app_commands
 import discord
 from discord.ext import commands, tasks
+from collections import defaultdict
 
 from src.core.database.integrations.bot_globals import BotGlobalsDatabaseAccess
 from src.core.database.integrations.archive import ArchiveAccess
@@ -10,7 +11,7 @@ from src.core.utils.embeds.sLilyEmbed import simple_embed
 from src.core.features.moderation.components.lily_moderation_components import AppealButton, AppealHandleButton
 from src.core.configs.path import CONFIG_DB, ARCHIVE_DB
 from src.core.features.events import on_audit_log_entry_create
-from src.core.events.event_dispatcher import EventDispatcher, EventPayload
+from src.core.events.event_dispatcher import EventDispatcher, EventPayload, Events
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
@@ -226,94 +227,16 @@ class Lily(commands.Bot):
         await self.process_commands(message)
 
     async def on_message_delete(self, message: discord.Message):
-        if message.author.bot:
-            return
-
         if message.guild is None:
             return
-
-        assert self.db is not None
-        
-        webhook_url = await self.db.get_webhook(guild_id=message.guild.id, channel_type="on_message_deleted")
-        if not webhook_url:
-            return
-
-        try:
-            webhook = discord.Webhook.from_url(
-                webhook_url,
-                client=self,
-            )
-
-            reactions = sorted(message.reactions, key=lambda r: r.count, reverse=True)
-
-            buttons: list[discord.ui.Button] = [
-                discord.ui.Button(
-                    style=discord.ButtonStyle.secondary,
-                    emoji=reaction.emoji,
-                    label=str(reaction.count),
-                    disabled=True,
-                )
-                for reaction in reactions[:5]
-            ]
-
-            media = [
-                a for a in message.attachments
-                if (a.content_type or "").startswith(("image/", "video/"))
-            ][:10]
-            media_ids = {a.id for a in media}
-            files = [a for a in message.attachments if a.id not in media_ids]
-
-            attachment_items: list[discord.ui.Item] = []
-
-            if media:
-                attachment_items.append(
-                    discord.ui.MediaGallery(
-                        *(
-                            discord.MediaGalleryItem(a.url, description=a.description, spoiler=a.is_spoiler())
-                            for a in media
-                        )
-                    )
-                )
-
-            if files:
-                attachment_items.append(
-                    discord.ui.TextDisplay(
-                        "\n".join(f"-# [{discord.utils.escape_markdown(a.filename)}]({a.url})" for a in files[:8])
-                    )
-                )
-
-            children: list[discord.ui.Item] = [
-                discord.ui.Section(
-                    discord.ui.TextDisplay(
-                        f"Message sent by {message.author.mention} deleted in <#{message.channel.id}>"
-                    ),
-                    discord.ui.TextDisplay("\n".join(
-                        f"> {line}" for line in (message.content[:1900] or "*No text content*").splitlines()
-                    )),
-                    accessory=discord.ui.Thumbnail(media=message.author.display_avatar.url),
-                ),
-                *attachment_items,
-                discord.ui.Separator(),
-                discord.ui.TextDisplay(
-                    f"-# {discord.utils.format_dt(discord.utils.utcnow(), 'f')} • ID: {message.id}"
-                ),
-            ]
-
-            if buttons:
-                children.append(discord.ui.ActionRow(*buttons))
-
-            view = discord.ui.LayoutView().add_item(discord.ui.Container(*children))
-
-            assert self.user is not None 
-            await webhook.send(
-                username=f"{self.user.name} Delete Message Update",
-                avatar_url=self.user.display_avatar.url,
-                view=view,
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-
-        except ValueError:
-            return
+        await self.events.invoke(
+            Events.MESSAGE_DELETE.value,
+            EventPayload(
+                bot=self,
+                guild=message.guild
+            ),
+            message=message
+        )
 
     async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent):
         if self.adb is not None and payload.guild_id is not None:
