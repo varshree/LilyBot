@@ -80,7 +80,7 @@ export default function Button(props: ButtonProps) {
     }
 
     return (
-      <Link to={href} className={classes} {...rest}>
+      <Link to={href} className={classes} {...rest} reloadDocument>
         {content}
       </Link>
     );
