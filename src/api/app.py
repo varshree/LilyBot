@@ -17,6 +17,7 @@ def create_app(lifespan) -> FastAPI:
         SessionMiddleware,
         secret_key=secret,
         max_age=7 * 24 * 60 * 60,
+        session_cookie="session",
         same_site="lax",
         https_only=os.getenv("COOKIE_SECURE", "true").lower() == "true",
     )

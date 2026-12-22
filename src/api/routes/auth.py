@@ -78,10 +78,28 @@ async def callback(
         return frontend_redirect("exchange_failed")
 
     request.session["user"] = {
-        "id": str(user.id), 
+        "id": str(user.id),
         "username": user.username,
         "global_name": user.global_name,
-        "avatar_url": str(user.avatar),
+        "discriminator": user.discriminator,
+
+        "avatar_url": str(user.avatar.url),
+        "banner_url": str(user.banner.url) if user.banner else None,
+        "accent_color": user.accent_color,
+
+        "avatar_decoration": {
+            "asset": str(user.avatar_decoration_data.asset.url),
+        } if user.avatar_decoration_data else None,
+
+        "collectibles": {
+            "nameplate": {
+                "asset": str(user.collectibles.nameplate.asset.url),
+            } if user.collectibles and user.collectibles.nameplate else None,
+        } if user.collectibles else None,
+
+        "bot": user.bot,
+        "system": user.system,
+        "premium_type": user.premium_type.value,
     }
     return frontend_redirect()
 
