@@ -108,19 +108,88 @@ class AFK:
             reason=row["reason"],
         )
 
+
+@dataclass(frozen=True, slots=True)
+class User:
+    id: int
+    timezone: Optional[str] = None
+
+    @property
+    def mention(self) -> str:
+        return f"<@{self.id}>"
+
+    @property
+    def has_valid_timezone(self) -> bool:
+        if not self.timezone:
+            return False
+
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            return False
+
+        return True
+
+    @property
+    def tzinfo(self) -> ZoneInfo:
+        if self.has_valid_timezone:
+            return ZoneInfo(self.timezone) # type: ignore[arg-type]
+
+        return ZoneInfo("UTC")
+
+    def now(self) -> datetime:
+        return datetime.now(self.tzinfo)
+
+    def localize(self, dt: datetime) -> datetime:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+
+        return dt.astimezone(self.tzinfo)
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> User:
+        return cls(
+            id=row["user_id"],
+            timezone=row["timezone"]
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Member:
-    id: int
+    user: User
     guild: GuildObject
+
     name: Optional[str] = None
-    timezone: Optional[str] = None
     prefix: Optional[str] = None
     avatar_url: Optional[str] = None
     afk: Optional[AFK] = None
 
     @property
+    def id(self) -> int:
+        return self.user.id
+
+    @property
     def mention(self) -> str:
-        return f"<@{self.id}>"
+        return self.user.mention
+
+    @property
+    def timezone(self) -> Optional[str]:
+        return self.user.timezone
+
+    @property
+    def now(self) -> datetime:
+        return self.user.now()
+
+    @property
+    def tzinfo(self) -> ZoneInfo:
+        return self.user.tzinfo
+
+    @property
+    def has_valid_timezone(self) -> bool:
+        return self.user.has_valid_timezone
+
+    def localize(self, dt: datetime) -> datetime:
+        return self.user.localize(dt)
 
     @property
     def is_afk(self) -> bool:
@@ -130,47 +199,12 @@ class Member:
     def command_prefix(self) -> str:
         return self.prefix or self.guild.prefix
 
-    @property
-    def has_valid_timezone(self) -> bool:
-        if not self.timezone:
-            return False
-        try:
-            ZoneInfo(self.timezone)
-        except (ZoneInfoNotFoundError, ValueError):
-            return False
-        return True
-
-    @property
-    def tzinfo(self) -> ZoneInfo:
-        if self.has_valid_timezone:
-            return ZoneInfo(self.timezone)  # type: ignore[arg-type]
-        return ZoneInfo("UTC")
-
-    def now(self) -> datetime:
-        return datetime.now(self.tzinfo)
-
-    def localize(self, dt: datetime) -> datetime:
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=ZoneInfo("UTC"))
-        return dt.astimezone(self.tzinfo)
-
-    @property
-    def utc_offset_label(self) -> str:
-        offset = self.now().utcoffset() or timedelta(0)
-        minutes = int(offset.total_seconds() // 60)
-        sign = "+" if minutes >= 0 else "-"
-        hours, mins = divmod(abs(minutes), 60)
-        return f"UTC{sign}{hours:02d}:{mins:02d}"
-
     @classmethod
-    def from_row(
-        cls, row: sqlite3.Row, guild: GuildObject, afk: Optional[AFK] = None
-    ) -> Member:
+    def from_row(cls, row: sqlite3.Row, guild: GuildObject, afk: Optional[AFK] = None) -> Member:
         return cls(
-            id=row["member_id"],
+            user=User.from_row(row),
             guild=guild,
             name=row["name"],
-            timezone=row["timezone"],
             prefix=row["prefix"],
             avatar_url=row["avatar_url"],
             afk=afk,
