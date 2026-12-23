@@ -6,10 +6,11 @@ import secrets
 from urllib.parse import urlencode
 
 import aiohttp
+import discord
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from oauthcord import Client, OauthCordException, Scope, utils
-from ..dependencies import LilyBot
+from ..dependencies import LilyBot, current_user
 
 
 logger = logging.getLogger("lily.auth")
@@ -30,7 +31,7 @@ def create_oauth_client() -> Client | None:
         client_id=client_id,
         client_secret=client_secret,
         redirect_uri=redirect_uri,
-        scopes=[Scope.IDENTIFY],
+        scopes=[Scope.IDENTIFY, Scope.GUILDS],
     )
 
 
@@ -58,6 +59,7 @@ async def login(request: Request, oauth: Client = Depends(get_oauth)):
 @router.get("/discord/callback")
 async def callback(
     request: Request,
+    bot: LilyBot,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -73,6 +75,7 @@ async def callback(
     try:
         session = await oauth.exchange_token(code)
         user = await session.get_current_user()
+        guilds = await session.get_current_user_guilds()
     except (OauthCordException, aiohttp.ClientError, TimeoutError):
         logger.exception("Discord OAuth exchange failed")
         return frontend_redirect("exchange_failed")
@@ -100,15 +103,9 @@ async def callback(
         "bot": user.bot,
         "system": user.system,
         "premium_type": user.premium_type.value,
+        "guild_ids": [str(g.id) for g in guilds if bot.get_guild(int(g.id))]
     }
     return frontend_redirect()
-
-
-def current_user(request: Request) -> dict:
-    user = request.session.get("user")
-    if not user:
-        raise HTTPException(401, "Not signed in")
-    return user
 
 
 @router.get("/me")
@@ -120,12 +117,14 @@ async def my_guilds(bot: LilyBot, user: dict = Depends(current_user)):
     guilds = (bot.get_guild(int(i)) for i in user.get("guild_ids", []))
     return [
         {
-            "id": str(g.id),
-            "name": g.name,
-            "icon_url": g.icon.url if g.icon else None,
+            "id": str(guild.id),
+            "name": guild.name,
+            "icon_url": guild.icon.url if guild.icon else None,
+            "banner": guild.banner.url if guild.banner else None,
+            "member_count": guild.approximate_member_count,
         }
-        for g in guilds
-        if g
+        for guild in guilds
+        if guild
     ]
 
 @router.post("/logout", status_code=204)
