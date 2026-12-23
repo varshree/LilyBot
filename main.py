@@ -8,7 +8,10 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
 
+load_dotenv()
+
 from src.api.app import create_app
+from src.api.routes.auth import create_oauth_client
 from src.core.backups import ObjectStorageService
 from src.core.bot import set_instance
 from src.core.events.event_dispatcher import dispatcher
@@ -16,8 +19,6 @@ from src.lily import Lily
 
 import src.core.events
 
-
-load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -69,6 +70,7 @@ async def lifespan(app: FastAPI):
     app.state.bot = bot
 
     start_backups(app)
+    app.state.oauth = create_oauth_client()
 
     logger.info("Starting Lily")
     bot_task = asyncio.create_task(bot.start(token=token))
@@ -82,6 +84,8 @@ async def lifespan(app: FastAPI):
         await bot.close()
         with suppress(asyncio.CancelledError):
             await bot_task
+        if app.state.oauth:
+            await app.state.oauth.close()
 
 
 app = create_app(lifespan)
