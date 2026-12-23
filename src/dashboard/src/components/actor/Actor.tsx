@@ -17,11 +17,12 @@ export default function Actor() {
 
       <div className="flex flex-col items-start justify-center gap-5 pb-(--nav-height) max-[769px]:absolute max-[769px]:inset-0 max-[769px]:z-10 max-[769px]:items-end max-[769px]:justify-start max-[769px]:gap-3 max-[769px]:px-3 max-[769px]:pt-0 max-[769px]:pb-0">
         <h1 className="max-w-[18ch] font-(family-name:--font-hand) text-[clamp(2.75rem,6vw,4.5rem)] font-normal leading-[1.05] text-(--color-text-primary) max-[769px]:w-full max-[769px]:max-w-none max-[769px]:-translate-y-[50px] max-[769px]:text-right max-[769px]:text-[2.5rem]">
-          A SIMPLE YET ADVANCED DISCORD BOT
+          A Sweet Bot with Serious Purpose
         </h1>
         <p className="max-w-[46ch] rounded-[20px] rounded-tl-[4px] bg-(--color-accent-light) px-5 py-4 text-[clamp(1rem,1.3vw,1.125rem)] leading-[1.6] text-(--color-text-primary) max-[769px]:mt-8 max-[769px]:w-[58%] max-[769px]:translate-x-[25px] max-[769px]:-translate-y-[30px] max-[769px]:px-4 max-[769px]:text-left max-[769px]:text-[0.875rem]">
-          From moderation and management to leveling systems and ticketing, this
-          bot brings everything simple to set up, fully open sourced!
+          From Moderation to Staff Management, Leveling, and Ticketing, the
+          essential features your server needs, thoughtfully built, effortlessly
+          configured, and completely open source.
         </p>
         <div className="mt-2 flex flex-wrap gap-3 max-[769px]:mt-1 max-[769px]:w-[58%] max-[769px]:flex-col max-[769px]:[&>*>*]:h-[38px]! max-[769px]:[&>*>*]:w-[90%]! max-[769px]:[&>*>*]:justify-center max-[769px]:[&>*>*]:text-[1rem]!">
           <div className="max-[769px]:translate-x-[25px]">
