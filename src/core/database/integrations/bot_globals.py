@@ -986,7 +986,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
     async def fetch_mod_logs(
         self,
-        guild_id: int,
+        guild_id: int | None,
         target_user_id: int,
         *,
         moderator_id: int | None = None,
@@ -994,10 +994,13 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         page: int = 1,
         page_size: int = 3,
     ) -> Page[ModLog]:
-        """If there is a secondary guild id then we fetch modlogs of that guild instead."""
 
-        conditions = ["guild_id = ?", "target_user_id = ?", "deleted = 0"]
-        params: list[Any] = [guild_id, target_user_id]
+        conditions = ["target_user_id = ?", "deleted = 0"]
+        params: list[Any] = [target_user_id]
+
+        if guild_id is not None:
+            conditions.append("guild_id = ?")
+            params.append(guild_id)
 
         if moderator_id is not None:
             conditions.append("moderator_id = ?")
