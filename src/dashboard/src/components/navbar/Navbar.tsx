@@ -58,7 +58,6 @@ export default function Navbar() {
       aria-label="Main"
     >
       <div className="relative isolate mx-auto grid h-16 max-w-[880px] grid-cols-[1fr_auto_1fr] items-center rounded-[20px] pr-3.5 pl-5 max-[761px]:flex max-[761px]:h-[58px] max-[761px]:justify-between max-[761px]:rounded-2xl">
-        {/* Bar and avatar ring share one silhouette, so they share one shadow */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 -z-10"
@@ -71,7 +70,6 @@ export default function Navbar() {
           <div className="absolute top-1/2 -left-6 size-[76px] -translate-y-1/2 rounded-full bg-(--color-surface)" />
         </div>
 
-        {/* User identity */}
         <div className="relative flex min-w-0 items-center justify-self-start">
           <Link
             to="/"
@@ -86,6 +84,14 @@ export default function Navbar() {
               height={66}
               className="size-full rounded-full object-cover"
             />
+
+            {user?.avatar_decoration && (
+              <img
+                src={user.avatar_decoration.asset}
+                alt=""
+                className="pointer-events-none absolute top-1/2 left-1/2 size-[79px] max-w-none -translate-x-1/2 -translate-y-1/2"
+              />
+            )}
           </Link>
 
           <Link
