@@ -61,6 +61,17 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  --sidebar: var(--color-surface);
+  --sidebar-foreground: var(--color-text-primary);
+  --sidebar-accent: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  --sidebar-accent-foreground: var(--color-primary);
+  --sidebar-border: color-mix(
+    in srgb,
+    var(--color-text-primary) 10%,
+    transparent
+  );
+  --sidebar-ring: var(--color-primary);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -84,6 +95,17 @@
     --btn-secondary-bg-hover: #352d1f;
     --btn-secondary-border: #4a3e27;
     --btn-secondary-text: #f3e4c0;
+
+    --sidebar: var(--color-surface);
+    --sidebar-foreground: var(--color-text-primary);
+    --sidebar-accent: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    --sidebar-accent-foreground: var(--color-primary);
+    --sidebar-border: color-mix(
+      in srgb,
+      var(--color-text-primary) 10%,
+      transparent
+    );
+    --sidebar-ring: var(--color-primary);
   }
 }
 
@@ -91,6 +113,16 @@ body {
   font-family: var(--font-body);
   font-size: 1rem;
   line-height: 1.6;
+}
+
+body.dashboard {
+  --font-hand: "Google Sans Flex", sans-serif;
+  --font-body: "Google Sans Flex", sans-serif;
+  font-family: var(--font-body);
+}
+
+body.dashboard .font-heading {
+  font-family: var(--font-body);
 }
 
 @theme inline {
