@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { LayoutDashboard, Menu, X } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { FaDiscord } from "react-icons/fa6";
 import Button from "../button/Button";
-import ProfileMenu from "./ProfileMenu";
 import { LOGIN_URL, useAuth } from "../../hooks/useAuth";
 import { cn } from "@/lib/utils";
 
@@ -34,13 +33,19 @@ export default function Navbar() {
 
   const authButton =
     user === undefined ? null : user ? (
-      <Button
-        size="sm"
-        href={DASHBOARD_PATH}
-        icon={<LayoutDashboard size={16} />}
-      >
-        Dashboard
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          href={DASHBOARD_PATH}
+          icon={<LayoutDashboard size={16} />}
+        >
+          Dashboard
+        </Button>
+
+        <Button size="sm" onClick={logout} icon={<LogOut size={16} />}>
+          Logout
+        </Button>
+      </div>
     ) : (
       <Button size="sm" href={LOGIN_URL} icon={<FaDiscord />}>
         Login
@@ -48,21 +53,57 @@ export default function Navbar() {
     );
 
   return (
-    <nav className="sticky top-0 z-[1000] w-full px-4 py-3" aria-label="Main">
-      <div className="relative mx-auto grid h-16 max-w-[880px] grid-cols-[1fr_auto_1fr] items-center rounded-[20px] border border-[color-mix(in_srgb,var(--color-text-primary)_10%,transparent)] bg-(--color-surface) pr-3.5 pl-5 shadow-[0_8px_28px_rgb(0_0_0/0.16)] max-[761px]:flex max-[761px]:h-[58px] max-[761px]:justify-between max-[761px]:rounded-2xl">
-        <Link
-          to="/"
-          className="flex justify-self-start rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
-          onClick={closeMenu}
+    <nav
+      className="sticky top-0 z-[1000] w-full px-4 py-3 max-[930px]:px-8"
+      aria-label="Main"
+    >
+      <div className="relative isolate mx-auto grid h-16 max-w-[880px] grid-cols-[1fr_auto_1fr] items-center rounded-[20px] pr-3.5 pl-5 max-[761px]:flex max-[761px]:h-[58px] max-[761px]:justify-between max-[761px]:rounded-2xl">
+        {/* Bar and avatar ring share one silhouette, so they share one shadow */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            filter:
+              "drop-shadow(0 0 1px color-mix(in srgb, var(--color-text-primary) 18%, transparent)) drop-shadow(0 8px 14px rgb(0 0 0 / 0.14))",
+          }}
         >
-          <img
-            src="/assets/Kaede.webp"
-            alt="Lily"
-            width={44}
-            height={44}
-            className="size-11 rounded-full object-cover"
-          />
-        </Link>
+          <div className="absolute inset-0 rounded-[20px] bg-(--color-surface) max-[761px]:rounded-2xl" />
+          <div className="absolute top-1/2 -left-6 size-[76px] -translate-y-1/2 rounded-full bg-(--color-surface)" />
+        </div>
+
+        {/* User identity */}
+        <div className="relative flex min-w-0 items-center justify-self-start">
+          <Link
+            to="/"
+            className="absolute -left-11 z-10 flex size-[76px] shrink-0 items-center justify-center rounded-full p-[5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
+            onClick={closeMenu}
+            aria-label="Home"
+          >
+            <img
+              src={user?.avatar_url ?? "/assets/Kaede.webp"}
+              alt=""
+              width={66}
+              height={66}
+              className="size-full rounded-full object-cover"
+            />
+          </Link>
+
+          <Link
+            to="/"
+            className="ml-9 flex min-w-0 flex-col rounded-md font-(family-name:--font-hand) leading-none no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
+            onClick={closeMenu}
+          >
+            <span className="truncate text-[1.3rem] text-(--color-text-primary)">
+              {user?.global_name ?? user?.username ?? "Lily"}
+            </span>
+
+            {user && (
+              <span className="mt-1 truncate text-[0.8rem] text-[color-mix(in_srgb,var(--color-text-primary)_65%,transparent)]">
+                @{user.username}
+              </span>
+            )}
+          </Link>
+        </div>
 
         <div
           id="primary-navigation"
@@ -90,17 +131,16 @@ export default function Navbar() {
             </Link>
           ))}
 
-          <div className="mt-1.5 hidden max-[761px]:grid" onClick={closeMenu}>
+          <div
+            className="mt-1.5 hidden max-[761px]:flex max-[761px]:flex-col"
+            onClick={closeMenu}
+          >
             {authButton}
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 justify-self-end">
           <div className="max-[761px]:hidden">{authButton}</div>
-
-          {user && (
-            <ProfileMenu user={user} onOpen={closeMenu} onLogout={logout} />
-          )}
 
           <button
             type="button"
