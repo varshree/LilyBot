@@ -8,7 +8,9 @@ import Modules from "./pages/Modules";
 import Policies from "./pages/Policy";
 import Overview from "./pages/Overview";
 import CasesPage from "./pages/Cases";
+import TicketsPage from "./pages/Tickets";
 import DashboardLayout from "./pages/Dashboard";
+import TicketDetailPage from "./pages/TicketDetail";
 
 const WIP = ({ title }: { title: string }) => (
   <div className="flex flex-col items-center justify-center min-h-[60vh] gap-2">
@@ -31,7 +33,8 @@ export default function App() {
         <Route path="settings" element={<WIP title="Settings" />} />
 
         <Route path="cases" element={<CasesPage />} />
-        <Route path="tickets" element={<WIP title="My Tickets" />} />
+        <Route path="tickets" element={<TicketsPage />} />
+        <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
         <Route path="applications" element={<WIP title="Applications" />} />
 
         <Route path="privacy" element={<WIP title="Privacy & Data" />} />

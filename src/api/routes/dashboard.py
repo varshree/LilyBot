@@ -207,6 +207,81 @@ async def get_case_stats(bot: LilyBot, user=Depends(current_user)):
 
     return {"total": sum(by_type.values()), "by_type": by_type}
 
+TICKET_TYPES: list[str] = ["Support", "Report", "Appeal"]
+
+@router.get("/me/tickets/types")
+async def get_ticket_types(bot: LilyBot, user=Depends(current_user)):
+    ticket_types = await bot.get_db.get_ticket_types_by_user(int(user["id"]))
+    return {"types": ticket_types}
+
+
+@router.get("/me/tickets/stats")
+async def get_ticket_stats(bot: LilyBot, user=Depends(current_user)):
+    stats = await bot.get_db.get_opener_ticket_stats(int(user["id"]))
+    total = stats.pop("Total")
+    return {"total": total, "by_type": stats}
+
+
+@router.get("/me/tickets/{ticket_id}")
+async def get_ticket(ticket_id: str, bot: LilyBot, user=Depends(current_user)):
+    return {
+        "id": ticket_id,
+        "guild": {"id": "0", "name": "Mock Server", "icon_url": None},
+        "ticket_type": "Support",
+        "reason": "Mock reason",
+        "timestamp": 1767225600,
+    }
+
+@router.get("/me/tickets")
+async def get_tickets(
+    bot: LilyBot,
+    user=Depends(current_user),
+    page: int = Query(1, ge=1),
+    guild_id: int | None = None,
+    ticket_type: str | None = None,
+):
+    tickets = await bot.get_db.get_ticket_logs(
+        guild_id,
+        opened_user_id=int(user["id"]),
+        ticket_type=None if ticket_type in (None, "all") else ticket_type,
+        page=page,
+        page_size=10,
+    )
+
+    return {
+        "tickets": [
+            {
+                "id": str(ticket.id),
+                "guild": (
+                    {
+                        "id": str(guild.id),
+                        "name": guild.name,
+                        "icon_url": guild.icon.with_size(512).url if guild.icon else None,
+                    }
+                    if (guild := bot.get_guild(ticket.guild_id))
+                    else {
+                        "id": str(ticket.guild_id),
+                        "name": "Unknown Server",
+                        "icon_url": None,
+                    }
+                ),
+                "ticket_type": ticket.ticket_type,
+                "reason": ticket.reason,
+                "timestamp": ticket.timestamp,
+            }
+            for ticket in tickets.items
+        ],
+        "pagination": {
+            "page": tickets.page,
+            "page_size": tickets.page_size,
+            "total_count": tickets.total_count,
+            "max_page": tickets.max_page,
+            "has_prev": tickets.has_prev,
+            "has_next": tickets.has_next,
+        },
+    }
+
+
 def filter_navigation(navigation: list[NavSection], permissions: set[str]) -> list[NavSection]:
     def allowed(node: NavNode) -> bool:
         return node.permission is None or node.permission in permissions
