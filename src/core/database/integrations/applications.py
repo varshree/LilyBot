@@ -1,6 +1,6 @@
 from ..access import LilyDatabaseAccess
 
-from typing import Dict, List, Optional, Any, Set
+from typing import Dict, List, Optional, Any, Literal
 
 class ApplicationManagement:
     def __init__(self, db: LilyDatabaseAccess):
@@ -848,6 +848,7 @@ class ApplicationManagement:
         return dict(row) if row else None
 
     async def ensure_member(self, member_id: int, guild_id: int) -> None:
+        await self.db.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (member_id,))
         await self.db.execute(
             "INSERT OR IGNORE INTO members (member_id, guild_id) VALUES (?, ?)",
             (member_id, guild_id),
@@ -989,6 +990,44 @@ class ApplicationManagement:
         )
 
         return dict(row) if row else None
+
+    async def get_applications_count(
+        self,
+        user_id: int | None = None,
+        guild_id: int | None = None,
+        in_progress: bool = False,
+        type: Optional[str] = None,
+    ) -> int:
+        conditions = []
+        params: list[Any] = []
+
+        if user_id is not None:
+            conditions.append("member_id = ?")
+            params.append(user_id)
+
+        if guild_id is not None:
+            conditions.append("guild_id = ?")
+            params.append(guild_id)
+
+        if in_progress:
+            conditions.append("status = 'in_progress'")
+
+        if type is not None:
+            conditions.append("verification_status = ?")
+            params.append(type)
+
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+        row = await self.db.fetch_one(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM application_submissions
+            {where_clause}
+            """,
+            tuple(params),
+        )
+
+        return row["total"] if row else 0
 
     async def get_pending_submissions(
         self,

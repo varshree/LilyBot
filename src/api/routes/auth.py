@@ -15,7 +15,7 @@ from ..dependencies import LilyBot, current_user
 
 logger = logging.getLogger("lily.auth")
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def create_oauth_client() -> Client | None:

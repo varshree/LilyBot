@@ -1216,7 +1216,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         member_id: int | None = None,
         pending_only: bool = False,
     ) -> Appeal | None:
-        """Latest appeal matching the filters (``member_id`` = the punished user)."""
         conditions, params = [], []
         if case_id is not None:
             conditions.append("ma.case_id = ?")
@@ -1246,6 +1245,56 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             tuple(params),
         )
         return Appeal.from_row(row) if row else None
+
+    async def get_appeal_count(
+        self,
+        user_id: Optional[int] = None,
+        guild_id: Optional[int] = None,
+        status: Optional[Literal["accepted", "rejected", "pending"]] = None,
+    ) -> dict[str, int] | int:
+        conditions = ["ma.status IN ('accepted', 'rejected', 'pending')"]
+        params: list[Any] = []
+
+        if user_id is not None:
+            conditions.append("m.target_user_id = ?")
+            params.append(user_id)
+
+        if guild_id is not None:
+            conditions.append("m.guild_id = ?")
+            params.append(guild_id)
+
+        if status is not None:
+            conditions.append("ma.status = ?")
+            params.append(status)
+
+            row = await self.fetch_one(
+                f"""
+                SELECT COUNT(*) AS total
+                FROM mod_appeal ma
+                JOIN modlogs m ON m.id = ma.case_id
+                WHERE {" AND ".join(conditions)}
+                """,
+                tuple(params),
+            )
+            return row["total"] if row else 0
+
+        rows = await self.fetch_all(
+            f"""
+            SELECT ma.status, COUNT(*) AS total
+            FROM mod_appeal ma
+            JOIN modlogs m ON m.id = ma.case_id
+            WHERE {" AND ".join(conditions)}
+            GROUP BY ma.status
+            """,
+            tuple(params),
+        )
+
+        counts = {"accepted": 0, "rejected": 0, "pending": 0}
+
+        for row in rows:
+            counts[row["status"]] = row["total"]
+
+        return counts
 
     async def create_appeal(self, case_id: int, thread_id: int) -> Appeal:
         await self.execute(
@@ -1518,6 +1567,31 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
         return stats
 
+    async def get_tickets_count(
+        self,
+        user_id: Optional[int] = None,
+        guild_id: Optional[int] = None,
+    ) -> int:
+        conditions = []
+        params: list[Any] = []
+
+        if user_id is not None:
+            conditions.append("opened_user_id = ?")
+            params.append(user_id)
+
+        if guild_id is not None:
+            conditions.append("guild_id = ?")
+            params.append(guild_id)
+
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+        row = await self.fetch_one(
+            f"SELECT COUNT(*) AS total FROM tickets {where_clause}",
+            tuple(params),
+        )
+
+        return row["total"] if row else 0
+
     # ----------------------------------------------------------------------- #
     # Staff
     # ----------------------------------------------------------------------- #
@@ -1531,6 +1605,33 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             """,
             (staff_id, guild_id),
         )
+
+    # This method returns all servers that the user is currently a staff in
+    async def get_user_teams(self, user_id: int) -> list[tuple[int, int | None]]:
+        rows = await self.fetch_all(
+            """
+            SELECT
+                s.guild_id,
+                (
+                    SELECT sr.role_id
+                    FROM staff_roles sr
+                    JOIN roles r
+                        ON r.guild_id = sr.guild_id AND r.role_id = sr.role_id
+                    JOIN staff_ranks srk
+                        ON srk.guild_id = sr.guild_id AND srk.role_id = sr.role_id
+                    WHERE sr.guild_id = s.guild_id
+                    AND sr.staff_id = s.staff_id
+                    AND r.role_type = 'staff'
+                    ORDER BY srk.priority ASC
+                    LIMIT 1
+                ) AS role_id
+            FROM staffs s
+            WHERE s.staff_id = ? AND s.retired = 0 AND s.stale = 0
+            ORDER BY s.guild_id
+            """,
+            (user_id,),
+        )
+        return [(row["guild_id"], row["role_id"]) for row in rows]
 
     async def get_staff(self, staff_id: int, guild_id: int) -> Staff | None:
         row = await self.fetch_one(

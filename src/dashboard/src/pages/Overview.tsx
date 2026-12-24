@@ -1,0 +1,395 @@
+import type { ReactNode } from "react";
+import {
+  Activity,
+  Bell,
+  Server as ServerIcon,
+  Shield,
+  Users,
+  Plus,
+  Ticket,
+  ClipboardList,
+  ArrowUpRight,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
+import Button from "@/components/button/Button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { useAuth } from "@/hooks/useAuth";
+import { useOverview, type ActivityItem } from "@/hooks/useOverview";
+import { cn } from "@/lib/utils";
+import ProfileCard from "@/components/actor/ProfileCard";
+import { Link } from "react-router";
+
+const panel =
+  "rounded-3xl border border-(--color-border) bg-(--color-surface) p-5 ring-0";
+
+const activityIcons: Record<ActivityItem["type"], LucideIcon> = {
+  case: Shield,
+  ticket: Ticket,
+  application: ClipboardList,
+  rank: TrendingUp,
+};
+
+const relativeTime = new Intl.RelativeTimeFormat(undefined, {
+  numeric: "auto",
+});
+
+function timeAgo(iso: string) {
+  const mins = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+  if (Math.abs(mins) < 60) return relativeTime.format(mins, "minute");
+  if (Math.abs(mins) < 1440)
+    return relativeTime.format(Math.round(mins / 60), "hour");
+  return relativeTime.format(Math.round(mins / 1440), "day");
+}
+
+function Section({
+  title,
+  className,
+  children,
+}: {
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card
+      className={cn(
+        panel,
+        "min-h-0 gap-4 overflow-y-auto max-lg:gap-2 max-lg:p-3",
+        className,
+      )}
+    >
+      <h2 className="text-center text-3xl font-semibold text-(--color-text-primary) max-lg:text-left max-lg:text-lg">
+        {title}
+      </h2>
+      {children}
+    </Card>
+  );
+}
+
+// Mobile only: a floating round button that opens its list in a bottom sheet
+function FloatingPanel({
+  title,
+  icon: Icon,
+  badge = 0,
+  children,
+}: {
+  title: string;
+  icon: LucideIcon;
+  badge?: number;
+  children: ReactNode;
+}) {
+  return (
+    <Sheet>
+      <SheetTrigger
+        aria-label={badge ? `${title}, ${badge} unread` : title}
+        className="relative grid size-13 place-items-center rounded-full border border-(--color-border) bg-(--color-surface) text-(--color-primary) shadow-lg focus-visible:outline-2 focus-visible:outline-(--color-primary)"
+      >
+        <Icon size={22} aria-hidden />
+        {badge > 0 && (
+          <span
+            aria-hidden
+            className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-(--color-accent) px-1 text-xs font-semibold text-white"
+          >
+            {badge > 9 ? "9+" : badge}
+          </span>
+        )}
+      </SheetTrigger>
+      <SheetContent
+        side="bottom"
+        className="max-h-[75svh] gap-0 rounded-t-3xl bg-(--color-surface) pb-[env(safe-area-inset-bottom)]"
+      >
+        <SheetHeader>
+          <SheetTitle>{title}</SheetTitle>
+        </SheetHeader>
+        <div className="min-h-0 overflow-y-auto px-4 pb-4">{children}</div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Empty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-(--color-text-secondary)">
+      <Icon size={24} className="text-(--color-primary)" />
+      {text}
+    </div>
+  );
+}
+
+export default function Overview() {
+  const { user } = useAuth();
+  const { data, error, retry } = useOverview();
+
+  if (user === undefined) return <Skeleton className="m-4 h-96 rounded-3xl" />;
+  if (user === null)
+    return (
+      <Empty icon={Shield} text="Log in with Discord to see your overview." />
+    );
+
+  const appeals = data?.stats.appeals_open;
+  const openTickets = data?.stats.tickets_open;
+  const pending = data?.stats.applications_pending;
+
+  const stats = [
+    {
+      label: "My Cases",
+      icon: Shield,
+      value: data?.stats.cases,
+      detail:
+        appeals != null
+          ? `${appeals} ${appeals === 1 ? "appeal" : "appeals"} open`
+          : undefined,
+      to: "/dashboard/cases",
+    },
+    {
+      label: "My Tickets",
+      icon: Ticket,
+      value: data?.stats.tickets_opened,
+      detail: openTickets != null ? `${openTickets} open` : undefined,
+      to: "/dashboard/tickets",
+    },
+    {
+      label: "My Apps",
+      icon: ClipboardList,
+      value: data?.stats.applications_taken,
+      detail: pending != null ? `${pending} pending` : undefined,
+      to: "/dashboard/applications",
+    },
+  ];
+
+  const notifications = !data ? (
+    <Skeleton className="h-24" />
+  ) : data.notifications.length === 0 ? (
+    <Empty icon={Bell} text="You’re all caught up." />
+  ) : (
+    <ul className="divide-y divide-(--color-border)">
+      {data.notifications.map((n) => (
+        <li key={n.id} className="flex gap-3 py-3">
+          <span
+            className={cn(
+              "mt-2 size-2 shrink-0 rounded-full",
+              !n.read && "bg-(--color-accent)",
+            )}
+            aria-label={n.read ? undefined : "Unread"}
+          />
+          <div className="min-w-0 flex-1">
+            <p className={cn("text-sm", !n.read && "font-semibold")}>
+              {n.title}
+            </p>
+            <p className="text-sm text-(--color-text-secondary)">{n.body}</p>
+          </div>
+          <time
+            dateTime={n.created_at}
+            className="shrink-0 text-xs text-(--color-text-secondary)"
+          >
+            {new Date(n.created_at).toLocaleDateString(undefined, {
+              day: "numeric",
+              month: "short",
+            })}
+          </time>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const activity = !data ? (
+    <Skeleton className="h-24" />
+  ) : data.activity.length === 0 ? (
+    <Empty
+      icon={Activity}
+      text="Nothing yet. Your tickets and applications show up here."
+    />
+  ) : (
+    <ul className="divide-y divide-(--color-border)">
+      {data.activity.slice(0, 5).map((item) => {
+        const Icon = activityIcons[item.type];
+        return (
+          <li key={item.id} className="flex items-center gap-3 py-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-(--color-accent-light)">
+              <Icon size={16} aria-hidden className="text-(--color-primary)" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">{item.title}</p>
+              <p className="truncate text-xs text-(--color-text-secondary)">
+                {item.server_name}
+              </p>
+            </div>
+            <time
+              dateTime={item.created_at}
+              className="shrink-0 text-xs text-(--color-text-secondary)"
+            >
+              {timeAgo(item.created_at)}
+            </time>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    <div className="grid w-full grid-cols-1 gap-3 p-0 max-lg:pb-20 lg:h-[calc(100svh-6rem)] lg:min-h-[38rem] lg:grid-cols-[minmax(0,30fr)_minmax(0,66fr)] lg:gap-4 lg:p-2">
+      <ProfileCard
+        user={user}
+        timezone={data?.timezone}
+        prefix={data?.prefix}
+        teams={data?.teams}
+      />
+
+      <div className="flex min-w-0 flex-col gap-3 lg:grid lg:min-h-0 lg:grid-rows-[minmax(0,152fr)_minmax(0,280fr)_minmax(0,233fr)] lg:gap-4">
+        <div className="grid min-h-0 grid-cols-3 gap-2 sm:gap-4 lg:gap-12">
+          {stats.map(({ label, icon: Icon, value, detail, to }) => (
+            <Card
+              key={label}
+              className={cn(
+                panel,
+                "group relative min-h-0 min-w-0 items-center justify-center gap-1 p-3 text-center max-lg:justify-start max-lg:rounded-2xl max-lg:px-1.5 max-lg:py-3",
+              )}
+            >
+              <Link
+                to={to}
+                aria-label={`View ${label}`}
+                title={`View ${label}`}
+                className={cn(
+                  "absolute top-3 right-3 inline-flex size-9 items-center justify-center rounded-full max-lg:top-1 max-lg:right-1 max-lg:size-6",
+                  "text-(--color-text-secondary) transition-all duration-200 lg:opacity-0",
+                  "hover:bg-(--color-accent-light) hover:text-(--color-primary)",
+                  "group-hover:opacity-100 group-focus-within:opacity-100",
+                  "focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-(--color-primary)",
+                )}
+              >
+                <ArrowUpRight className="size-3.5 lg:size-4.5" aria-hidden />
+              </Link>
+
+              {!data && !error ? (
+                <Skeleton className="h-9 w-12 lg:h-16 lg:w-20" />
+              ) : (
+                <p className="text-3xl leading-none font-semibold tabular-nums text-(--color-text-primary) lg:text-[clamp(2.5rem,6svh,4rem)]">
+                  {value?.toLocaleString() ?? "–"}
+                </p>
+              )}
+
+              <p className="flex items-center gap-2 text-xl text-(--color-text-secondary) max-lg:flex-col max-lg:gap-1 max-lg:text-xs max-lg:leading-tight">
+                <Icon
+                  aria-hidden
+                  className="size-4 shrink-0 text-(--color-primary) lg:size-5"
+                />
+                {label}
+              </p>
+
+              {detail && (
+                <p className="text-[0.6875rem] leading-tight text-(--color-primary) lg:text-sm">
+                  {detail}
+                </p>
+              )}
+            </Card>
+          ))}
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className={cn(
+              panel,
+              "flex flex-wrap items-center justify-between gap-3 self-start",
+            )}
+          >
+            <p className="text-sm">
+              Your overview didn’t load. Check your connection and try again.
+            </p>
+            <Button size="sm" onClick={retry}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {!error && (
+          <>
+            <Section title="Manage servers" className="overflow-hidden">
+              {!data ? (
+                <Skeleton className="h-32" />
+              ) : data.servers.length === 0 ? (
+                <Empty
+                  icon={ServerIcon}
+                  text="No servers yet. Servers you can manage show up here."
+                />
+              ) : (
+                <ul className="flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto pt-1 pb-2 max-lg:h-40 max-lg:flex-none max-lg:gap-2">
+                  {data.servers.map((server) => (
+                    <li
+                      key={server.id}
+                      className="h-full w-28 shrink-0 snap-start lg:w-60"
+                    >
+                      <Link
+                        to={`/dashboard/servers/${server.id}`}
+                        aria-label={`Manage ${server.name}`}
+                        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-bg) no-underline transition duration-200 hover:-translate-y-1 hover:border-(--color-accent) hover:shadow-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                      >
+                        <div className="relative min-h-0 flex-1 overflow-hidden bg-(--color-accent-light)">
+                          {server.icon_url ? (
+                            <img
+                              src={server.icon_url}
+                              alt=""
+                              className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
+                            />
+                          ) : (
+                            <span className="absolute inset-0 grid place-items-center text-3xl font-semibold text-(--color-primary) lg:text-6xl">
+                              {server.name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+
+                          <span
+                            aria-hidden
+                            className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-(--color-surface) text-(--color-primary) shadow-sm transition-colors group-hover:bg-(--color-accent) group-hover:text-white lg:top-2 lg:right-2 lg:size-9"
+                          >
+                            <Plus className="size-3.5 lg:size-4.5" />
+                          </span>
+                        </div>
+
+                        <div className="shrink-0 p-2 transition-colors group-hover:bg-(--color-accent-light) lg:p-3">
+                          <h3 className="truncate text-xs font-semibold text-(--color-text-primary) lg:text-base">
+                            {server.name}
+                          </h3>
+                          <p className="flex items-center gap-1 truncate text-[0.6875rem] text-(--color-text-secondary) lg:text-xs">
+                            <Users size={12} className="shrink-0" />
+                            {server.member_count.toLocaleString()} members
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <div className="hidden min-h-0 gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+              <Section title="Notifications">{notifications}</Section>
+              <Section title="Recent activity">{activity}</Section>
+            </div>
+
+            <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 lg:hidden">
+              <FloatingPanel title="Recent activity" icon={Activity}>
+                {activity}
+              </FloatingPanel>
+              <FloatingPanel
+                title="Notifications"
+                icon={Bell}
+                badge={data?.notifications.filter((n) => !n.read).length}
+              >
+                {notifications}
+              </FloatingPanel>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
