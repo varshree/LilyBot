@@ -64,7 +64,7 @@ export function CaseFilters({ servers, guildId, caseType, onChange }: Props) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[14rem_14rem]">
+    <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-[14rem_14rem]">
       {filters.map((f) => {
         const selected = f.options.find((o) => o.value === (f.value ?? "all"));
 

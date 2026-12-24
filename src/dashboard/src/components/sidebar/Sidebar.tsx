@@ -25,6 +25,11 @@ import {
 import type { NavSection } from "../../hooks/useDashboard";
 import { useAuth } from "../../hooks/useAuth";
 
+const item =
+  "h-11! gap-3! rounded-xl! px-3! text-base! [&_svg]:size-5! max-md:h-12! max-md:text-lg!";
+const subItem =
+  "h-10! gap-3! rounded-lg! text-[0.95rem]! [&_svg]:size-4.5! max-md:h-11! max-md:text-base!";
+
 export default function DashboardSidebar({
   sections,
 }: {
@@ -37,10 +42,11 @@ export default function DashboardSidebar({
 
   return (
     <Sidebar>
-      <SidebarHeader>
+      <SidebarHeader className="px-3 pt-3">
         <Link
           to="/"
-          className="px-2 py-1 font-(family-name:--font-hand) text-[1.5rem]"
+          onClick={closeMobile}
+          className="px-2 py-1 font-(family-name:--font-hand) text-[2rem]"
         >
           Lily
         </Link>
@@ -48,32 +54,35 @@ export default function DashboardSidebar({
 
       <SidebarContent>
         {sections.map((section) => (
-          <SidebarGroup key={section.title}>
-            <SidebarGroupLabel className="font-(family-name:--font-hand) text-base">
+          <SidebarGroup key={section.title} className="px-3">
+            <SidebarGroupLabel className="h-9 px-3 font-(family-name:--font-hand) text-lg">
               {section.title}
             </SidebarGroupLabel>
 
-            <SidebarMenu>
-              {section.items.map((item) =>
-                item.children.length > 0 ? (
+            <SidebarMenu className="gap-1">
+              {section.items.map((entry) =>
+                entry.children.length > 0 ? (
                   <Collapsible
-                    key={item.id}
-                    defaultOpen={item.children.some((c) => c.path === pathname)}
+                    key={entry.id}
+                    defaultOpen={entry.children.some(
+                      (c) => c.path === pathname,
+                    )}
                     render={<SidebarMenuItem />}
                   >
                     <CollapsibleTrigger
-                      render={<SidebarMenuButton className="group" />}
+                      render={<SidebarMenuButton className={`group ${item}`} />}
                     >
-                      <DynamicIcon name={item.icon} />
-                      <span>{item.label}</span>
+                      <DynamicIcon name={entry.icon} />
+                      <span>{entry.label}</span>
                       <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none" />
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>
-                      <SidebarMenuSub>
-                        {item.children.map((child) => (
+                      <SidebarMenuSub className="gap-1">
+                        {entry.children.map((child) => (
                           <SidebarMenuSubItem key={child.id}>
                             <SidebarMenuSubButton
+                              className={subItem}
                               isActive={pathname === child.path}
                               render={
                                 <Link to={child.path} onClick={closeMobile} />
@@ -88,13 +97,14 @@ export default function DashboardSidebar({
                     </CollapsibleContent>
                   </Collapsible>
                 ) : (
-                  <SidebarMenuItem key={item.id}>
+                  <SidebarMenuItem key={entry.id}>
                     <SidebarMenuButton
-                      isActive={pathname === item.path}
-                      render={<Link to={item.path!} onClick={closeMobile} />}
+                      className={item}
+                      isActive={pathname === entry.path}
+                      render={<Link to={entry.path!} onClick={closeMobile} />}
                     >
-                      <DynamicIcon name={item.icon} />
-                      <span>{item.label}</span>
+                      <DynamicIcon name={entry.icon} />
+                      <span>{entry.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ),
@@ -104,9 +114,9 @@ export default function DashboardSidebar({
         ))}
       </SidebarContent>
       {user && (
-        <SidebarFooter>
-          <div className="flex items-center gap-3 rounded-xl border border-sidebar-border p-3">
-            <div className="relative size-10 shrink-0">
+        <SidebarFooter className="p-3">
+          <div className="flex items-center gap-3 rounded-2xl border border-sidebar-border p-3">
+            <div className="relative size-12 shrink-0">
               <img
                 src={user.avatar_url}
                 alt=""
@@ -117,16 +127,16 @@ export default function DashboardSidebar({
                 <img
                   src={user.avatar_decoration.asset}
                   alt=""
-                  className="pointer-events-none absolute top-1/2 left-1/2 size-12 max-w-none -translate-x-1/2 -translate-y-1/2"
+                  className="pointer-events-none absolute top-1/2 left-1/2 size-14.5 max-w-none -translate-x-1/2 -translate-y-1/2"
                 />
               )}
             </div>
 
             <div className="flex min-w-0 flex-col font-(family-name:--font-hand) leading-tight">
-              <span className="truncate text-[1.15rem]">
+              <span className="truncate text-[1.3rem]">
                 {user.global_name ?? user.username}
               </span>
-              <span className="truncate text-[0.8rem] opacity-65">
+              <span className="truncate text-[0.95rem] opacity-65">
                 @{user.username}
               </span>
             </div>

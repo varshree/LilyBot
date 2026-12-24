@@ -18,6 +18,8 @@ const tabs = ["Overview", "Teams"] as const;
 
 export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
+  const [teamId, setTeamId] = useState<Team["id"] | null>(null);
+  const selected = teams?.find((t) => t.id === teamId);
   const name = user.global_name ?? user.username;
   const accent =
     user.accent_color != null
@@ -29,11 +31,22 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
     { icon: Terminal, label: "Prefix", value: prefix },
   ];
 
+  const pillList = pills.map(({ icon: Icon, label, value }) => (
+    <span
+      key={label}
+      title={label}
+      className="flex min-w-0 items-center gap-2 rounded-full border border-(--color-border) bg-(--color-accent-light) px-4 py-1.5 text-sm font-medium text-(--color-text-primary) max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-1 max-lg:text-xs"
+    >
+      <Icon size={16} aria-hidden className="shrink-0 text-(--color-primary)" />
+      <span className="sr-only">{label}: </span>
+      <span className="truncate">{value ?? "Not set"}</span>
+    </span>
+  ));
+
   return (
-    <Card className="@container min-h-0 gap-0 overflow-hidden rounded-[2rem] border border-(--color-border) bg-(--color-surface) p-0 ring-0">
-      {/* Banner: tall with a fade on mobile, a short strip on desktop */}
+    <Card className="@container min-h-0 gap-0 overflow-hidden rounded-[2rem] border border-(--color-border) bg-(--color-surface) p-0 ring-0 max-lg:flex-[1_0_auto] max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent">
       <div
-        className="relative h-56 shrink-0 lg:h-[18%]"
+        className="relative h-[16svh] min-h-24 shrink-0 overflow-hidden max-lg:rounded-3xl lg:h-[18%] lg:min-h-0"
         style={{ backgroundColor: accent }}
       >
         {user.banner_url && (
@@ -45,12 +58,15 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
         )}
         <div
           aria-hidden
-          className="absolute inset-0 bg-linear-to-t from-(--color-surface) to-transparent to-60% lg:hidden"
+          className="absolute inset-0 bg-linear-to-t from-(--color-bg) to-transparent to-50% lg:hidden"
         />
+        <div className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] gap-1.5 lg:hidden">
+          {pillList}
+        </div>
       </div>
 
-      <div className="flex flex-1 flex-col items-center min-w-0 px-3 pb-4 lg:min-h-0 lg:px-[7cqw] lg:pb-[7cqw]">
-        <div className="relative -mt-28 aspect-square w-[min(52cqw,13rem)] shrink-0 lg:-mt-10 lg:w-[min(46cqw,22svh)]">
+      <div className="flex min-w-0 flex-1 flex-col items-center lg:min-h-0 lg:px-[7cqw] lg:pb-[7cqw]">
+        <div className="relative -mt-[8svh] aspect-square w-[min(40cqw,16svh)] shrink-0 lg:-mt-10 lg:w-[min(46cqw,22svh)]">
           <Avatar
             className={cn(
               "size-full",
@@ -72,14 +88,13 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
           )}
         </div>
 
-        <h2 className="mt-5 w-full truncate text-center text-[clamp(2rem,9cqw,2.5rem)] leading-tight font-semibold text-(--color-text-primary) lg:mt-2 lg:text-[clamp(2rem,11cqw,3.25rem)]">
+        <h2 className="mt-2 w-full shrink-0 truncate text-center text-[clamp(1.5rem,8cqw,2.25rem)] leading-tight font-semibold text-(--color-text-primary) lg:text-[clamp(2rem,11cqw,3.25rem)]">
           {name}
         </h2>
-        <p className="w-full truncate text-center text-[clamp(1rem,5cqw,1.35rem)] text-(--color-text-secondary)">
+        <p className="w-full shrink-0 truncate text-center text-sm text-(--color-text-secondary) lg:text-[clamp(1rem,5cqw,1.35rem)]">
           @{user.username}
         </p>
 
-        {/* Tabs: desktop only. Mobile shows both sections at once. */}
         <div className="mt-2 hidden w-full shrink-0 border-b border-(--color-border) lg:flex">
           {tabs.map((t) => (
             <button
@@ -99,34 +114,16 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
           ))}
         </div>
 
-        {/* Overview */}
         <div
           className={cn(
-            "w-full py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
+            "hidden w-full py-3 lg:block lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
             tab !== "Overview" && "lg:hidden",
           )}
         >
-          <div className="flex flex-wrap justify-center gap-2 lg:justify-between">
-            {pills.map(({ icon: Icon, label, value }) => (
-              <span
-                key={label}
-                title={label}
-                className="flex items-center gap-2 rounded-full border border-(--color-border) bg-(--color-accent-light) px-4 py-1.5 text-sm font-medium text-(--color-text-primary)"
-              >
-                <Icon
-                  size={16}
-                  aria-hidden
-                  className="text-(--color-primary)"
-                />
-                <span className="sr-only">{label}: </span>
-                {value ?? "Not set"}
-              </span>
-            ))}
-          </div>
+          <div className="flex flex-wrap justify-between gap-2">{pillList}</div>
         </div>
 
-        {/* Actions: under the pills on mobile, pinned to the bottom on desktop */}
-        <div className="flex w-full shrink-0 gap-2 rounded-3xl border border-(--color-border) p-2 *:justify-center! max-lg:*:h-11! max-lg:*:min-w-0! max-lg:*:gap-1.5! max-lg:*:px-2! max-lg:*:text-sm! max-lg:*:whitespace-nowrap max-lg:[&_svg]:size-4 lg:order-last lg:gap-3 lg:rounded-none lg:border-0 lg:p-0 lg:*:h-14!">
+        <div className="flex w-full shrink-0 gap-3 max-lg:mt-2 max-lg:*:h-8! max-lg:*:min-h-0! max-lg:*:max-h-8! max-lg:*:py-0! max-lg:*:min-w-0! max-lg:*:gap-1.5! max-lg:*:rounded-full! max-lg:*:px-2! max-lg:*:text-xs! max-lg:*:whitespace-nowrap *:justify-center! max-lg:[&_svg]:size-3.5 lg:order-last lg:*:h-14!">
           <Button
             onClick={() => {}}
             icon={<Pencil size={20} />}
@@ -149,16 +146,25 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
           </Button>
         </div>
 
-        {/* Teams */}
         <section
           className={cn(
-            "w-full min-w-0 pt-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:py-3",
+            "w-full min-w-0 max-lg:mt-2 max-lg:grow max-lg:rounded-3xl max-lg:border max-lg:border-(--color-border) max-lg:bg-(--color-surface) max-lg:p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:py-3",
             tab !== "Teams" && "lg:hidden",
           )}
         >
-          <h3 className="mb-3 text-xl font-semibold text-(--color-text-primary) lg:hidden">
-            Teams
-          </h3>
+          <div className="mb-2 flex items-baseline justify-between gap-3 lg:hidden">
+            <h3 className="shrink-0 text-sm font-semibold text-(--color-text-primary)">
+              Teams
+            </h3>
+            {/* Name of the tapped team, on the same line to save height */}
+            <p
+              aria-live="polite"
+              className="min-w-0 truncate text-xs text-(--color-text-secondary)"
+            >
+              {selected &&
+                `${selected.server.name}, ${selected.role ?? "Staff"}`}
+            </p>
+          </div>
 
           {!teams?.length ? (
             <p className="text-center text-sm text-(--color-text-secondary)">
@@ -167,31 +173,31 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                 : "Not loaded yet."}
             </p>
           ) : (
-            <ul className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:overflow-visible lg:pb-0">
+            <ul className="flex gap-2 overflow-x-auto overflow-y-hidden lg:grid lg:grid-cols-2 lg:overflow-visible lg:pb-0">
               {teams.map(({ id, server, role, icon_url }) => (
                 <li
                   key={id}
-                  className="group relative w-24 min-w-0 shrink-0 text-center lg:w-auto lg:overflow-hidden lg:rounded-2xl lg:border lg:border-(--color-border) lg:bg-(--color-surface) lg:text-left lg:transition-colors lg:hover:border-(--color-primary)/40"
+                  className="group relative min-w-0 shrink-0 max-lg:p-0.5 lg:w-auto lg:overflow-hidden lg:rounded-2xl lg:border lg:border-(--color-border) lg:bg-(--color-surface) lg:text-left lg:transition-colors lg:hover:border-(--color-primary)/40"
                 >
                   {server.icon_url ? (
                     <img
                       src={server.icon_url}
                       alt=""
-                      className="mx-auto size-20 rounded-full border-2 border-(--color-primary) object-cover p-0.5 lg:h-28 lg:w-full lg:rounded-none lg:border-0 lg:p-0 lg:transition-transform lg:duration-300 lg:group-hover:scale-[1.03]"
+                      className="size-18 shrink-0 rounded-full border-2 border-(--color-primary) object-cover p-0.5 lg:h-28 lg:w-full lg:rounded-none lg:border-0 lg:p-0 lg:transition-transform lg:duration-300 lg:group-hover:scale-[1.03]"
                     />
                   ) : (
-                    <div className="mx-auto grid size-20 place-items-center rounded-full border-2 border-(--color-primary) bg-(--color-accent-light) lg:h-28 lg:w-full lg:rounded-none lg:border-0">
+                    <div className="grid size-18 shrink-0 place-items-center rounded-full border-2 border-(--color-primary) bg-(--color-accent-light) lg:h-28 lg:w-full lg:rounded-none lg:border-0">
                       <Server
-                        size={32}
+                        size={20}
                         aria-hidden
                         className="text-(--color-primary)"
                       />
                     </div>
                   )}
 
-                  <div className="mt-2 min-w-0 lg:mt-0 lg:flex lg:items-center lg:gap-2.5 lg:p-3">
+                  <div className="min-w-0 lg:mt-0 lg:flex lg:items-center lg:gap-2.5 lg:p-3">
                     {/* Role icon: a badge on the circle on mobile */}
-                    <div className="absolute top-13 right-1 grid size-7 place-items-center overflow-hidden rounded-full border border-(--color-border) bg-(--color-surface) lg:static lg:size-9 lg:shrink-0 lg:rounded-xl lg:border-0 lg:bg-(--color-accent-light)">
+                    <div className="absolute right-0 bottom-0 grid size-7 place-items-center overflow-hidden rounded-full border border-(--color-border) bg-(--color-surface) lg:static lg:size-9 lg:shrink-0 lg:rounded-xl lg:border-0 lg:bg-(--color-accent-light)">
                       {icon_url ? (
                         <img
                           src={icon_url}
@@ -207,7 +213,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                       )}
                     </div>
 
-                    <div className="min-w-0 lg:flex-1">
+                    <div className="min-w-0 max-lg:hidden lg:flex-1">
                       <p className="truncate text-sm font-semibold text-(--color-text-primary)">
                         {server.name}
                       </p>
@@ -216,6 +222,14 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                       </p>
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    aria-label={`${server.name}, ${role ?? "Staff"}`}
+                    aria-pressed={teamId === id}
+                    onClick={() => setTeamId(teamId === id ? null : id)}
+                    className="absolute inset-0 rounded-full aria-pressed:bg-(--color-primary)/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) lg:hidden"
+                  />
                 </li>
               ))}
             </ul>

@@ -67,7 +67,7 @@ function Section({
         className,
       )}
     >
-      <h2 className="text-center text-3xl font-semibold text-(--color-text-primary) max-lg:text-left max-lg:text-lg">
+      <h2 className="text-center text-3xl font-semibold text-(--color-text-primary) max-lg:text-left max-lg:text-sm">
         {title}
       </h2>
       {children}
@@ -75,25 +75,41 @@ function Section({
   );
 }
 
-// Mobile only: a floating round button that opens its list in a bottom sheet
+// Mobile only: a dock button that opens its content in a bottom sheet
 function FloatingPanel({
   title,
   icon: Icon,
   badge = 0,
+  value,
   children,
 }: {
   title: string;
   icon: LucideIcon;
   badge?: number;
+  value?: string;
   children: ReactNode;
 }) {
+  const label = value
+    ? `${title}: ${value}`
+    : badge
+      ? `${title}, ${badge} unread`
+      : title;
+
   return (
     <Sheet>
       <SheetTrigger
-        aria-label={badge ? `${title}, ${badge} unread` : title}
-        className="relative grid size-13 place-items-center rounded-full border border-(--color-border) bg-(--color-surface) text-(--color-primary) shadow-lg focus-visible:outline-2 focus-visible:outline-(--color-primary)"
+        aria-label={label}
+        className={cn(
+          "relative flex h-10 items-center justify-center gap-1.5 rounded-full border border-(--color-border) bg-(--color-surface) text-(--color-primary) focus-visible:outline-2 focus-visible:outline-(--color-primary) active:scale-95 motion-reduce:transform-none lg:hidden",
+          value ? "w-24 min-w-0" : "size-12 shadow-lg",
+        )}
       >
-        <Icon size={22} aria-hidden />
+        <Icon size={16} aria-hidden className="shrink-0" />
+        {value && (
+          <span className="truncate text-sm font-semibold tabular-nums text-(--color-text-primary)">
+            {value}
+          </span>
+        )}
         {badge > 0 && (
           <span
             aria-hidden
@@ -236,7 +252,8 @@ export default function Overview() {
   );
 
   return (
-    <div className="grid w-full grid-cols-1 gap-3 p-0 max-lg:pb-20 lg:h-[calc(100svh-6rem)] lg:min-h-[38rem] lg:grid-cols-[minmax(0,30fr)_minmax(0,66fr)] lg:gap-4 lg:p-2">
+    // 5rem = the space above the page on mobile (sidebar toggle + padding)
+    <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col gap-2 p-0 lg:grid lg:h-[calc(100svh-6rem)] lg:min-h-[38rem] lg:grid-cols-[minmax(0,30fr)_minmax(0,66fr)] lg:gap-4 lg:p-2">
       <ProfileCard
         user={user}
         timezone={data?.timezone}
@@ -244,54 +261,92 @@ export default function Overview() {
         teams={data?.teams}
       />
 
-      <div className="flex min-w-0 flex-col gap-3 lg:grid lg:min-h-0 lg:grid-rows-[minmax(0,152fr)_minmax(0,280fr)_minmax(0,233fr)] lg:gap-4">
-        <div className="grid min-h-0 grid-cols-3 gap-2 sm:gap-4 lg:gap-12">
+      <div className="flex min-w-0 shrink-0 flex-col gap-2 lg:grid lg:min-h-0 lg:shrink lg:grid-rows-[minmax(0,152fr)_minmax(0,280fr)_minmax(0,233fr)] lg:gap-4">
+        <div className="flex min-h-0 gap-2 max-lg:order-last max-lg:justify-center lg:grid lg:grid-cols-3 lg:gap-12">
           {stats.map(({ label, icon: Icon, value, detail, to }) => (
-            <Card
-              key={label}
-              className={cn(
-                panel,
-                "group relative min-h-0 min-w-0 items-center justify-center gap-1 p-3 text-center max-lg:justify-start max-lg:rounded-2xl max-lg:px-1.5 max-lg:py-3",
-              )}
-            >
-              <Link
-                to={to}
-                aria-label={`View ${label}`}
-                title={`View ${label}`}
+            <div key={label} className="contents">
+              <FloatingPanel
+                title={label}
+                icon={Icon}
+                value={value?.toLocaleString() ?? "–"}
+              >
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <p className="text-5xl font-semibold tabular-nums text-(--color-text-primary)">
+                    {value?.toLocaleString() ?? "–"}
+                  </p>
+                  {detail && (
+                    <p className="text-sm text-(--color-primary)">{detail}</p>
+                  )}
+                  <Link
+                    to={to}
+                    className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--color-accent-light) text-sm font-medium text-(--color-text-primary) no-underline"
+                  >
+                    View {label}
+                    <ArrowUpRight size={16} aria-hidden />
+                  </Link>
+                </div>
+              </FloatingPanel>
+
+              <Card
                 className={cn(
-                  "absolute top-3 right-3 inline-flex size-9 items-center justify-center rounded-full max-lg:top-1 max-lg:right-1 max-lg:size-6",
-                  "text-(--color-text-secondary) transition-all duration-200 lg:opacity-0",
-                  "hover:bg-(--color-accent-light) hover:text-(--color-primary)",
-                  "group-hover:opacity-100 group-focus-within:opacity-100",
-                  "focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-(--color-primary)",
+                  panel,
+                  "group relative min-h-0 min-w-0 items-center justify-center gap-1 p-3 text-center max-lg:hidden",
                 )}
               >
-                <ArrowUpRight className="size-3.5 lg:size-4.5" aria-hidden />
-              </Link>
+                <Link
+                  to={to}
+                  aria-label={`View ${label}`}
+                  title={`View ${label}`}
+                  className={cn(
+                    "absolute top-3 right-3 inline-flex size-9 items-center justify-center rounded-full",
+                    "text-(--color-text-secondary) opacity-0 transition-all duration-200",
+                    "hover:bg-(--color-accent-light) hover:text-(--color-primary)",
+                    "group-hover:opacity-100 group-focus-within:opacity-100",
+                    "focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-(--color-primary)",
+                  )}
+                >
+                  <ArrowUpRight className="size-4.5" aria-hidden />
+                </Link>
 
-              {!data && !error ? (
-                <Skeleton className="h-9 w-12 lg:h-16 lg:w-20" />
-              ) : (
-                <p className="text-3xl leading-none font-semibold tabular-nums text-(--color-text-primary) lg:text-[clamp(2.5rem,6svh,4rem)]">
-                  {value?.toLocaleString() ?? "–"}
+                {!data && !error ? (
+                  <Skeleton className="h-16 w-20" />
+                ) : (
+                  <p className="text-[clamp(2.5rem,6svh,4rem)] leading-none font-semibold tabular-nums text-(--color-text-primary)">
+                    {value?.toLocaleString() ?? "–"}
+                  </p>
+                )}
+
+                <p className="flex items-center gap-2 text-xl text-(--color-text-secondary)">
+                  <Icon
+                    aria-hidden
+                    className="size-5 shrink-0 text-(--color-primary)"
+                  />
+                  {label}
                 </p>
-              )}
 
-              <p className="flex items-center gap-2 text-xl text-(--color-text-secondary) max-lg:flex-col max-lg:gap-1 max-lg:text-xs max-lg:leading-tight">
-                <Icon
-                  aria-hidden
-                  className="size-4 shrink-0 text-(--color-primary) lg:size-5"
-                />
-                {label}
-              </p>
-
-              {detail && (
-                <p className="text-[0.6875rem] leading-tight text-(--color-primary) lg:text-sm">
-                  {detail}
-                </p>
-              )}
-            </Card>
+                {detail && (
+                  <p className="text-sm leading-tight text-(--color-primary)">
+                    {detail}
+                  </p>
+                )}
+              </Card>
+            </div>
           ))}
+
+          {!error && (
+            <div className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 lg:hidden">
+              <FloatingPanel title="Recent activity" icon={Activity}>
+                {activity}
+              </FloatingPanel>
+              <FloatingPanel
+                title="Notifications"
+                icon={Bell}
+                badge={data?.notifications.filter((n) => !n.read).length}
+              >
+                {notifications}
+              </FloatingPanel>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -299,7 +354,7 @@ export default function Overview() {
             role="alert"
             className={cn(
               panel,
-              "flex flex-wrap items-center justify-between gap-3 self-start",
+              "flex flex-wrap items-center justify-between gap-3 self-start max-lg:p-3",
             )}
           >
             <p className="text-sm">
@@ -313,16 +368,19 @@ export default function Overview() {
 
         {!error && (
           <>
-            <Section title="Manage servers" className="overflow-hidden">
+            <Section
+              title="Manage servers"
+              className="overflow-hidden max-lg:h-42 max-lg:shrink-0"
+            >
               {!data ? (
-                <Skeleton className="h-32" />
+                <Skeleton className="h-32 max-lg:h-20" />
               ) : data.servers.length === 0 ? (
                 <Empty
                   icon={ServerIcon}
                   text="No servers yet. Servers you can manage show up here."
                 />
               ) : (
-                <ul className="flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto pt-1 pb-2 max-lg:h-40 max-lg:flex-none max-lg:gap-2">
+                <ul className="flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto overflow-y-hidden pt-1 pb-2 max-lg:gap-2 max-lg:pb-0">
                   {data.servers.map((server) => (
                     <li
                       key={server.id}
@@ -354,7 +412,7 @@ export default function Overview() {
                           </span>
                         </div>
 
-                        <div className="shrink-0 p-2 transition-colors group-hover:bg-(--color-accent-light) lg:p-3">
+                        <div className="shrink-0 p-2 transition-colors group-hover:bg-(--color-accent-light) max-lg:py-1 lg:p-3">
                           <h3 className="truncate text-xs font-semibold text-(--color-text-primary) lg:text-base">
                             {server.name}
                           </h3>
@@ -373,19 +431,6 @@ export default function Overview() {
             <div className="hidden min-h-0 gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
               <Section title="Notifications">{notifications}</Section>
               <Section title="Recent activity">{activity}</Section>
-            </div>
-
-            <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 lg:hidden">
-              <FloatingPanel title="Recent activity" icon={Activity}>
-                {activity}
-              </FloatingPanel>
-              <FloatingPanel
-                title="Notifications"
-                icon={Bell}
-                badge={data?.notifications.filter((n) => !n.read).length}
-              >
-                {notifications}
-              </FloatingPanel>
             </div>
           </>
         )}

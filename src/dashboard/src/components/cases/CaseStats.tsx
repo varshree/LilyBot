@@ -22,19 +22,19 @@ export function CaseStats() {
     return (
       <div
         key={key ?? "all"}
-        className="flex items-center gap-3 rounded-lg border border-(--color-border) p-3"
+        className="flex min-w-0 flex-col items-center gap-1 rounded-lg border border-(--color-border) p-1.5 text-center sm:flex-row sm:gap-3 sm:border-0 sm:bg-(--color-surface) sm:p-3 sm:text-left"
       >
         <span
-          className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}
+          className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 ${tone}`}
         >
           {icon}
         </span>
 
         <span className="min-w-0">
-          <span className="block text-xl leading-tight font-bold tabular-nums">
+          <span className="block text-base leading-tight font-bold sm:text-xl tabular-nums">
             {data ? (key ? (data.by_type[key] ?? 0) : data.total) : "–"}
           </span>
-          <span className="block text-xs text-(--color-text-secondary)">
+          <span className="block text-[0.625rem] leading-tight text-(--color-text-secondary) sm:text-xs">
             {label}
           </span>
         </span>
@@ -43,7 +43,7 @@ export function CaseStats() {
   }
 
   const tiles = (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-8">
+    <div className="grid grid-cols-4 gap-1.5 sm:gap-2 2xl:grid-cols-8">
       {tile(
         null,
         "All cases",
@@ -60,7 +60,7 @@ export function CaseStats() {
   return (
     <Card
       aria-label="Case stats"
-      className="gap-2 border-(--color-border) p-3 shadow-none"
+      className="shrink-0 gap-2 border-(--color-border) p-3 shadow-none max-sm:p-2 sm:border-0 sm:bg-transparent sm:p-0 sm:ring-0"
     >
       <Collapsible open={open} onOpenChange={setOpen} className="sm:hidden">
         <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-2 p-1 text-sm font-semibold">
