@@ -1344,6 +1344,9 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         return [Ticket.from_row(row) for row in rows]
 
+    async def get_ticket_by_opener_page(self, opener_id: int, guild_id: Optional[int] = None):
+        ...
+
     async def get_guild_tickets(self, guild_id: int) -> list[Ticket]:
         rows = await self.fetch_all(
             """
@@ -1478,7 +1481,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
     async def get_ticket_logs(
         self,
-        guild_id: int,
+        guild_id: int | None,
         *,
         opened_user_id: int | None = None,
         staff_handled: int | None = None,
@@ -1486,9 +1489,12 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         page: int = 1,
         page_size: int = 5,
     ) -> Page[TicketLog]:
-        conditions = ["guild_id = ?"]
-        params: list[Any] = [guild_id]
+        conditions = []
+        params: list[Any] = []
 
+        if guild_id is not None:
+            conditions.append("guild_id = ?")
+            params.append(guild_id)
         if opened_user_id is not None:
             conditions.append("opened_user_id = ?")
             params.append(opened_user_id)
@@ -1499,7 +1505,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             conditions.append("ticket_type = ?")
             params.append(ticket_type)
 
-        where_clause = " AND ".join(conditions)
+        where_clause = " AND ".join(conditions) or "1"
 
         count_row = await self.fetch_one(
             f"SELECT COUNT(*) AS total FROM ticket_logs WHERE {where_clause}", tuple(params)
@@ -1531,6 +1537,17 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             WHERE guild_id = ? AND ticket_type IS NOT NULL
             """,
             (guild_id,),
+        )
+        return [row["ticket_type"] for row in rows]
+
+    async def get_ticket_types_by_user(self, user_id: int) -> list[str]:
+        rows = await self.fetch_all(
+            """
+            SELECT DISTINCT ticket_type
+            FROM ticket_logs
+            WHERE opened_user_id = ? AND ticket_type IS NOT NULL
+            """,
+            (user_id,),
         )
         return [row["ticket_type"] for row in rows]
 
