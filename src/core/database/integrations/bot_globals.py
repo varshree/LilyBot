@@ -493,6 +493,14 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         afk = AFK.from_row(row) if row["timestamp"] is not None else None
         return Member.from_row(row, guild, afk)
 
+    async def get_user(self, user_id: int) -> User:
+        row = await self.fetch_one(
+            "SELECT user_id, timezone FROM users WHERE user_id = ?",
+            (user_id,),
+        )
+
+        return User.from_row(row) if row else User(id=user_id)
+
     async def set_timezone(self, member_id: int, guild_id: int, timezone: str) -> Member:
         await self.ensure_member(member_id, guild_id)
         await self.execute(
@@ -1167,6 +1175,18 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         return replace(case, deleted=True)
 
+    async def get_user_case_count(self, user_id: int) -> int:
+        row = await self.fetch_one(
+            """
+            SELECT COUNT(*) AS count
+            FROM modlogs
+            WHERE target_user_id = ?
+            AND deleted = 0
+            """,
+            (user_id,),
+        )
+        return row["count"]
+
     # ----------------------------------------------------------------------- #
     # Appeals
     # ----------------------------------------------------------------------- #
@@ -1476,6 +1496,27 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             (staff_id, guild_id),
         )
         return {row["ticket_type"].replace("_", " ").title(): row["count"] for row in rows}
+
+    async def get_opener_ticket_stats(self, user_id: int) -> dict[str, int]:
+        rows = await self.fetch_all(
+            """
+            SELECT ticket_type, COUNT(*) AS count
+            FROM ticket_logs
+            WHERE opened_user_id = ?
+            GROUP BY ticket_type
+            """,
+            (user_id,),
+        )
+
+        stats = {"Total": sum(row["count"] for row in rows)}
+
+        stats.update({
+            row["ticket_type"].replace("_", " ").title(): row["count"]
+            for row in rows
+            if row["ticket_type"] is not None
+        })
+
+        return stats
 
     # ----------------------------------------------------------------------- #
     # Staff
