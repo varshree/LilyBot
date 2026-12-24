@@ -153,6 +153,11 @@ class User:
             timezone=row["timezone"]
         )
 
+@dataclass(frozen=True, slots=True)
+class UserTeam:
+    role_id: int
+    guild: GuildObject
+
 
 @dataclass(frozen=True, slots=True)
 class Member:
