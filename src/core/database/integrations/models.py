@@ -112,6 +112,10 @@ class AFK:
 @dataclass(frozen=True, slots=True)
 class User:
     id: int
+    username: Optional[str] = None
+    global_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    avatar_decoration_url: Optional[str] = None
     timezone: Optional[str] = None
 
     @property
@@ -132,8 +136,11 @@ class User:
 
     @property
     def tzinfo(self) -> ZoneInfo:
-        if self.has_valid_timezone:
-            return ZoneInfo(self.timezone) # type: ignore[arg-type]
+        if self.timezone:
+            try:
+                return ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
 
         return ZoneInfo("UTC")
 
@@ -150,7 +157,11 @@ class User:
     def from_row(cls, row: sqlite3.Row) -> User:
         return cls(
             id=row["user_id"],
-            timezone=row["timezone"]
+            username=row["username"],
+            global_name=row["global_name"],
+            avatar_url=row["avatar_url"],
+            avatar_decoration_url=row["avatar_decoration_url"],
+            timezone=row["timezone"],
         )
 
 @dataclass(frozen=True, slots=True)
@@ -163,10 +174,7 @@ class UserTeam:
 class Member:
     user: User
     guild: GuildObject
-
-    name: Optional[str] = None
     prefix: Optional[str] = None
-    avatar_url: Optional[str] = None
     afk: Optional[AFK] = None
 
     @property
@@ -209,10 +217,8 @@ class Member:
         return cls(
             user=User.from_row(row),
             guild=guild,
-            name=row["name"],
             prefix=row["prefix"],
-            avatar_url=row["avatar_url"],
-            afk=afk,
+            afk=afk
         )
 
 @dataclass(frozen=True, slots=True)
@@ -255,19 +261,13 @@ class Role:
 
 @dataclass(frozen=True, slots=True)
 class Staff:
-    id: int
-    guild_id: int
-    name: str
+    member: Member
     joined_on: Optional[str] = None
     on_loa: bool = False
     retired: bool = False
     stale: bool = False
     responsibility: Optional[str] = None
     avatar_url: Optional[str] = None
-
-    @property
-    def mention(self) -> str:
-        return f"<@{self.id}>"
 
     @property
     def is_active(self) -> bool:
@@ -277,8 +277,11 @@ class Staff:
     def joined(self) -> Optional[datetime]:
         if not self.joined_on:
             return None
+
         try:
-            return datetime.strptime(self.joined_on, "%d/%m/%Y").replace(tzinfo=timezone.utc)
+            return datetime.strptime(
+                self.joined_on, "%d/%m/%Y"
+            ).replace(tzinfo=timezone.utc)
         except ValueError:
             return parse_dt(self.joined_on)
 
@@ -288,11 +291,14 @@ class Staff:
         return _now() - joined if joined else None
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> Staff:
+    def from_row(
+        cls,
+        row: sqlite3.Row,
+        guild: GuildObject,
+        afk: Optional[AFK] = None,
+    ) -> Staff:
         return cls(
-            id=row["staff_id"],
-            guild_id=row["guild_id"],
-            name=row["name"],
+            member=Member.from_row(row, guild, afk),
             joined_on=row["joined_on"],
             on_loa=bool(row["on_loa"]),
             retired=bool(row["retired"]),
@@ -661,14 +667,27 @@ class StaffProfile:
     strikes_count: int = 0
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> StaffProfile:
+    def from_row(
+        cls,
+        row: sqlite3.Row,
+        guild: GuildObject,
+        afk: Optional[AFK] = None,
+    ) -> StaffProfile:
         keys = row.keys()
         raw_roles = row["role_ids"] if "role_ids" in keys else None
+
         return cls(
-            staff=Staff.from_row(row),
+            staff=Staff.from_row(row, guild, afk),
             timezone=row["timezone"],
-            role_ids=[int(r) for r in raw_roles.split(",")] if raw_roles else [],
-            strikes_count=row["strikes_count"] if "strikes_count" in keys else 0,
+            role_ids=[
+                int(role_id)
+                for role_id in raw_roles.split(",")
+                if role_id
+            ] if raw_roles else [],
+            strikes_count=(
+                row["strikes_count"]
+                if "strikes_count" in keys else 0
+            ),
         )
 
 @dataclass(frozen=True, slots=True)

@@ -259,7 +259,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         return any(role_id in allowed_roles for role_id in roles)
 
     def get_permissions(self, guild_id: int, role_ids: Collection[int]) -> set[str]:
-        """Every command any of ``role_ids`` may use."""
         if (guild := self.cache.get(guild_id)) is None:
             return set()
         ids = set(role_ids)
@@ -476,7 +475,8 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
         row = await self.fetch_one(
             """
-            SELECT u.user_id, m.name, u.timezone, m.prefix, u.avatar_url,
+            SELECT u.user_id, u.username, u.global_name, u.avatar_url,
+                   u.avatar_decoration_url, u.timezone, m.prefix,
                    a.timestamp, a.display_name, a.reason
             FROM users u
             LEFT JOIN members m
@@ -495,7 +495,11 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
     async def get_user(self, user_id: int) -> User:
         row = await self.fetch_one(
-            "SELECT user_id, timezone FROM users WHERE user_id = ?",
+            """
+            SELECT user_id, username, global_name, avatar_url, avatar_decoration_url, timezone
+            FROM users
+            WHERE user_id = ?
+            """,
             (user_id,),
         )
 
@@ -1654,14 +1658,23 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         row = await self.fetch_one(
             """
             SELECT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
-                   s.responsibility, u.avatar_url
+                   s.responsibility, s.staff_id AS user_id,
+                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                   m.prefix, a.timestamp, a.display_name, a.reason
             FROM staffs s
             LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             WHERE s.staff_id = ? AND s.guild_id = ?
             """,
             (staff_id, guild_id),
         )
-        return Staff.from_row(row) if row else None
+        if row is None:
+            return None
+
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
+        afk = AFK.from_row(row) if row["timestamp"] is not None else None
+        return Staff.from_row(row, guild, afk)
 
     async def get_staff_profile(self, staff_id: int, guild_id: int) -> StaffProfile | None:
         row = await self.fetch_one(
@@ -1669,8 +1682,9 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             SELECT
                 s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                 s.responsibility,
-                u.avatar_url AS avatar_url,
-                u.timezone AS timezone,
+                s.staff_id AS user_id,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                m.prefix, a.timestamp, a.display_name, a.reason,
                 GROUP_CONCAT(DISTINCT sr.role_id) AS role_ids,
                 (
                     SELECT COUNT(*) FROM strikes k
@@ -1679,14 +1693,20 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             FROM staffs s
             LEFT JOIN staff_roles sr
                 ON sr.staff_id = s.staff_id AND sr.guild_id = s.guild_id
-            LEFT JOIN users u 
-                ON u.user_id = s.staff_id
+            LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             WHERE s.staff_id = ? AND s.guild_id = ?
             GROUP BY s.staff_id, s.guild_id
             """,
             (staff_id, guild_id),
         )
-        return StaffProfile.from_row(row) if row else None
+        if row is None:
+            return None
+
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
+        afk = AFK.from_row(row) if row["timestamp"] is not None else None
+        return StaffProfile.from_row(row, guild, afk)
 
     async def fetch_all_staffs(self, guild_id: int) -> StaffOverview:
         count_rows = await self.fetch_all(
@@ -1714,7 +1734,9 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             SELECT
                 srk.priority, srk.guild_id, r.role_id, r.role_type,
                 s.staff_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale, s.responsibility,
-                u.avatar_url, u.timezone
+                s.staff_id AS user_id,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                m.prefix, a.timestamp, a.display_name, a.reason
             FROM staff_ranks srk
             JOIN roles r
                 ON r.guild_id = srk.guild_id AND r.role_id = srk.role_id
@@ -1722,14 +1744,16 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 ON sr.guild_id = srk.guild_id AND sr.role_id = srk.role_id
             LEFT JOIN staffs s
                 ON s.guild_id = sr.guild_id AND s.staff_id = sr.staff_id AND s.retired = 0
-            LEFT JOIN users u 
-                ON u.user_id = s.staff_id
+            LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             WHERE srk.guild_id = ?
             ORDER BY srk.priority, s.name
             """,
             (guild_id,),
         )
 
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
         groups: dict[int, RoleStaffGroup] = {}
         for row in rows:
             group = groups.setdefault(
@@ -1739,7 +1763,8 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 ),
             )
             if row["staff_id"] is not None:
-                group.staff.append(StaffProfile.from_row(row))
+                afk = AFK.from_row(row) if row["timestamp"] is not None else None
+                group.staff.append(StaffProfile.from_row(row, guild, afk))
 
         return StaffOverview(
             counts={row["role_type"]: StaffCounts.from_row(row) for row in count_rows},
@@ -1781,10 +1806,14 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         rows = await self.fetch_all(
             """
             SELECT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
-                   s.responsibility, u.avatar_url, u.timezone
+                   s.responsibility, s.staff_id AS user_id,
+                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                   m.prefix, a.timestamp, a.display_name, a.reason
             FROM staff_roles sr
             JOIN staffs s ON s.staff_id = sr.staff_id AND s.guild_id = sr.guild_id
             LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             WHERE sr.guild_id = ? AND sr.role_id = ? AND s.retired = 0
             ORDER BY s.name
             LIMIT ? OFFSET ?
@@ -1792,8 +1821,14 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             (guild_id, role_id, page_size, (page - 1) * page_size),
         )
 
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
         return Page(
-            items=[StaffProfile.from_row(row) for row in rows],
+            items=[
+                StaffProfile.from_row(
+                    row, guild, AFK.from_row(row) if row["timestamp"] is not None else None
+                )
+                for row in rows
+            ],
             page=page,
             page_size=page_size,
             total_count=count_row["total"] if count_row else 0,
@@ -1803,15 +1838,24 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         rows = await self.fetch_all(
             """
             SELECT DISTINCT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired,
-                            s.stale, s.responsibility, u.avatar_url
-            FROM staffs s LEFT JOIN users u   ON u.user_id = s.staff_id
+                            s.stale, s.responsibility, s.staff_id AS user_id,
+                            u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                            m.prefix, a.timestamp, a.display_name, a.reason
+            FROM staffs s
+            LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             JOIN staff_roles sr ON s.staff_id = sr.staff_id AND s.guild_id = sr.guild_id
             JOIN roles r        ON sr.role_id = r.role_id   AND sr.guild_id = r.guild_id
             WHERE s.on_loa = 1 AND s.guild_id = ? AND r.role_type = ?
             """,
             (guild_id, role_type),
         )
-        return [Staff.from_row(row) for row in rows]
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
+        return [
+            Staff.from_row(row, guild, AFK.from_row(row) if row["timestamp"] is not None else None)
+            for row in rows
+        ]
 
     async def assert_staff_role_permission(
         self, staff_id: int, updated_by: int, guild_id: int
@@ -2571,7 +2615,10 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             f"""
             SELECT
                 s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
-                s.responsibility, u.avatar_url, q.quota_id, q.role_id, q.min_msg, q.min_ms,
+                s.responsibility, s.staff_id AS user_id,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                m.prefix, a.timestamp, a.display_name, a.reason,
+                q.quota_id, q.role_id, q.min_msg, q.min_ms,
                 q.on_quota_passed, q.on_quota_failed, q.check_by,q.active,
                 COALESCE(msg.daily_messages, 0)   AS daily_messages,
                 COALESCE(msg.weekly_messages, 0)  AS weekly_messages,
@@ -2582,6 +2629,8 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             JOIN staffs s
                 ON s.guild_id = sr.guild_id AND s.staff_id = sr.staff_id
             LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
             LEFT JOIN messages msg
                 ON msg.guild_id = s.guild_id AND msg.member_id = s.staff_id
             WHERE {' AND '.join(conditions)}
@@ -2594,16 +2643,18 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         mod_stats: dict[int, ModStats] = {}
         results: list[QuotaResult] = []
 
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
         for row in rows:
             quota = StaffQuota.from_row(row)
-            staff = Staff.from_row(row)
+            afk = AFK.from_row(row) if row["timestamp"] is not None else None
+            staff = Staff.from_row(row, guild, afk)
 
             period = (quota.check_by or "7d").strip().lower()
             if period not in message_columns:
                 period = "7d"
 
-            if staff.id not in mod_stats:
-                mod_stats[staff.id] = await self.fetch_mod_stats(guild_id, staff.id)
+            if staff.member.id not in mod_stats:
+                mod_stats[staff.member.id] = await self.fetch_mod_stats(guild_id, staff.member.id)
 
             results.append(
                 QuotaResult(
@@ -2611,7 +2662,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                     staff=staff,
                     period=period,  # type: ignore[arg-type]
                     messages=int(row[message_columns[period]]),
-                    mod_stats=mod_stats[staff.id].count(period),  # type: ignore[arg-type]
+                    mod_stats=mod_stats[staff.member.id].count(period),  # type: ignore[arg-type]
                 )
             )
 
@@ -2745,6 +2796,37 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             default=1.0,
         )
 
+    async def update_user(
+        self,
+        member_id: int,
+        guild_id: int,
+        name: str | None = None,
+        display_name: str | None = None,
+        avatar_url: str | None = None,
+        avatar_decoration_url: str | None = None,
+
+    ) -> None:
+        await self.execute(
+            """
+            INSERT INTO users (user_id, username, global_name, avatar_url, avatar_decoration_url)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                username              = COALESCE(excluded.username, username),
+                global_name           = COALESCE(excluded.global_name, global_name),
+                avatar_url            = COALESCE(excluded.avatar_url, avatar_url),
+                avatar_decoration_url = excluded.avatar_decoration_url
+            """,
+            (member_id, name, display_name, avatar_url, avatar_decoration_url),
+        )
+
+        await self.execute(
+            """
+            INSERT INTO members (member_id, guild_id, name) VALUES (?, ?, ?)
+            ON CONFLICT(member_id, guild_id) DO UPDATE SET name = COALESCE(excluded.name, name)
+            """,
+            (member_id, guild_id, name),
+        )
+
     async def update_message(
         self,
         staff_id: int,
@@ -2756,22 +2838,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     ) -> LevelUp | None:
         """Update profile + message/XP counts. Returns a ``LevelUp`` if the member leveled up."""
         xp_gain = round(1 * self.get_xp_multiplier(member_role_ids, boosted_roles))
-
-        await self.execute(
-            """
-            INSERT INTO users (user_id, avatar_url) VALUES (?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET avatar_url = excluded.avatar_url
-            """,
-            (staff_id, avatar_url),
-        )
-
-        await self.execute(
-            """
-            INSERT INTO members (member_id, guild_id, name) VALUES (?, ?, ?)
-            ON CONFLICT(member_id, guild_id) DO UPDATE SET name = excluded.name
-            """,
-            (staff_id, guild_id, name),
-        )
 
         row = await self.fetch_one(
             """

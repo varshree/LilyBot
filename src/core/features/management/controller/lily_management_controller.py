@@ -1050,8 +1050,8 @@ async def evaluate_staff_quota(interaction: discord.Interaction, role: discord.R
 
             results = await bot_db.evaluate_quotas(interaction.guild.id, quota_id=quota.id)
 
-            passed_staff_str = ", ".join(r.staff.mention for r in results if r.passed) or "None"
-            failed_staff_str = ", ".join(r.staff.mention for r in results if not r.passed) or "None"
+            passed_staff_str = ", ".join(r.staff.member.mention for r in results if r.passed) or "None"
+            failed_staff_str = ", ".join(r.staff.member.mention for r in results if not r.passed) or "None"
             passed_count = sum(1 for r in results if r.passed)
 
             embed.add_field(
@@ -1183,7 +1183,7 @@ async def _record_quota_history(
         try:
             await bot_db.create_quota_history(
                 quota_id=quota_id,
-                staff_id=r.staff.id,
+                staff_id=r.staff.member.id,
                 guild_id=guild_id,
                 status=status,
                 timestamp=timestamp,
@@ -1191,7 +1191,7 @@ async def _record_quota_history(
         except Exception:
             logger.exception(
                 f"[AutomaticQuotaEvaluator] Failed to create quota history "
-                f"guild_id={guild_id} quota_id={quota_id} staff_id={r.staff.id} status={status}"
+                f"guild_id={guild_id} quota_id={quota_id} staff_id={r.staff.member.id} status={status}"
             )
 
 async def automatic_quota_evaluator(check_by: str, bot):
@@ -1245,8 +1245,8 @@ async def automatic_quota_evaluator(check_by: str, bot):
                 if webhook is None:
                     continue
 
-                passed_staff_str = ", ".join(r.staff.mention for r in results if r.passed) or "None"
-                failed_staff_str = ", ".join(r.staff.mention for r in results if not r.passed) or "None"
+                passed_staff_str = ", ".join(r.staff.member.mention for r in results if r.passed) or "None"
+                failed_staff_str = ", ".join(r.staff.member.mention for r in results if not r.passed) or "None"
                 passed_count = sum(1 for r in results if r.passed)
 
                 embed = discord.Embed(

@@ -256,7 +256,7 @@ class StaffsView(discord.ui.LayoutView):
             if not members:
                 continue
             lines.append(f"### <@&{group.role_id}>")
-            lines.extend(f"> {staff.mention}" for staff in members)
+            lines.extend(f"> {staff.member.mention}" for staff in members)
 
         if not lines:
             return "*Nobody is on leave right now.*" if on_loa else "*There are no active staffs.*"

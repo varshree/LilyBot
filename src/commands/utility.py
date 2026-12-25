@@ -756,7 +756,6 @@ class LilyUtility(commands.Cog):
 
         target_member = member or await ctx.guild.fetch_member(ctx.author.id)
 
-        # get_timezone was folded into get_member; Member carries tz helpers.
         target = await db.get_member(target_member.id, ctx.guild.id)
 
         if not target.timezone:
@@ -771,7 +770,7 @@ class LilyUtility(commands.Cog):
                 ephemeral=True
             )
 
-        now = target.now()
+        now = target.now
 
         formatted_date = now.strftime("%A, %B %-d, %Y")
         formatted_time = now.strftime("%-I:%M %p")
@@ -786,7 +785,7 @@ class LilyUtility(commands.Cog):
 
         if requester.has_valid_timezone:
             target_offset = now.utcoffset() or timedelta(0)
-            requester_offset = requester.now().utcoffset() or timedelta(0)
+            requester_offset = requester.now.utcoffset() or timedelta(0)
             difference_hours = (target_offset - requester_offset).total_seconds() / 3600
 
             if difference_hours == 0:
@@ -851,7 +850,7 @@ class LilyUtility(commands.Cog):
             timezone
         )
 
-        now = updated.now()
+        now = updated.now
 
         await ctx.reply(
             embed=simple_embed(

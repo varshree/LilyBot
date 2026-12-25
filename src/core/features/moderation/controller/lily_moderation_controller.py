@@ -11,7 +11,6 @@ import discord
 import logging
 from discord.ext import commands
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 
 from src.core.database.integrations.bot_globals import BanLimitStatus, LilyError
 from src.core.features.moderation.components.lily_moderation_components import (
@@ -21,7 +20,6 @@ from src.core.features.moderation.components.lily_moderation_components import (
     ModerationInsights
 )
 from src.core.features.moderation.utils.moderation_utils import mute_parser
-from src.core.features.permissions.lily_permissions import has_app_permission
 from src.core.utils.embeds.sLilyEmbed import simple_embed
 from src.core.utils.lily_utility import utcnow
 from ....utils.components.sLIlyGlobalComponents import CommandInfo
