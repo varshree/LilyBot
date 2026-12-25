@@ -1,31 +1,17 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
 
-const API_URL = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api`;
-
-export type TicketStatsData = { total: number; by_type: Record<string, number> };
+export type TicketStatsData = {
+  total: number;
+  by_type: Record<string, number>;
+};
 
 export function useTicketStats() {
-  const [data, setData] = useState<TicketStatsData>();
-  const [error, setError] = useState(false);
+  const { data, isError } = useQuery({
+    queryKey: ["tickets", "stats"],
+    queryFn: ({ signal }) =>
+      apiGet<TicketStatsData>("/dashboard/me/tickets/stats", signal),
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    fetch(`${API_URL}/dashboard/me/tickets/stats`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(setData)
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  return { data, error };
+  return { data, error: isError && !data };
 }

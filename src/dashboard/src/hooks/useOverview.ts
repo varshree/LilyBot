@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-
-const API_URL = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api`;
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
 
 export type Server = {
   id: string;
@@ -51,31 +50,10 @@ export type Overview = {
 };
 
 export function useOverview() {
-  const [data, setData] = useState<Overview>();
-  const [error, setError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data, isError, refetch } = useQuery({
+    queryKey: ["overview"],
+    queryFn: ({ signal }) => apiGet<Overview>("/dashboard/me/overview", signal),
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setError(false);
-
-    fetch(`${API_URL}/dashboard/me/overview`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(setData)
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-
-    return () => controller.abort();
-  }, [attempt]);
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-
-  return { data, error, retry };
+  return { data, error: isError && !data, retry: () => void refetch() };
 }

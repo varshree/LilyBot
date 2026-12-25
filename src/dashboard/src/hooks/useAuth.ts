@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { API_URL, HttpError, apiGet } from "@/lib/api";
 
-const API_URL = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api`;
 export const LOGIN_URL = `${API_URL}/auth/discord/login`;
 
 export type User = {
@@ -24,23 +24,19 @@ export type User = {
 };
 
 export function useAuth() {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    fetch(`${API_URL}/auth/me`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(setUser)
-      .catch(() => {
-        if (!controller.signal.aborted) setUser(null);
-      });
-
-    return () => controller.abort();
-  }, []);
+  const { data, isError } = useQuery({
+    queryKey: ["me"],
+    queryFn: async ({ signal }) => {
+      try {
+        return await apiGet<User>("/auth/me", signal);
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 401) return null;
+        throw error;
+      }
+    },
+  });
 
   const logout = async () => {
     try {
@@ -48,11 +44,17 @@ export function useAuth() {
         method: "POST",
         credentials: "include",
       });
-      if (res.ok) setUser(null);
+      if (!res.ok) return;
+
+      await queryClient.cancelQueries();
+      queryClient.setQueryData(["me"], null);
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     } catch (error) {
       console.error("Logout failed", error);
     }
   };
+
+  const user = data !== undefined ? data : isError ? null : undefined;
 
   return { user, logout };
 }

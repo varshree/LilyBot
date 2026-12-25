@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
 import type { CasesResponse } from "@/hooks/useCases";
-
-const API_URL = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api`;
 
 export type Ticket = {
   id: string;
@@ -23,44 +22,20 @@ export type TicketQuery = {
 };
 
 export function useTickets({ page, guildId, ticketType }: TicketQuery) {
-  const [result, setResult] = useState<{
-    url: string;
-    data?: TicketsResponse;
-  }>();
-  const [attempt, setAttempt] = useState(0);
-
-  const params = new URLSearchParams({ page: String(page) });
-  if (guildId) params.set("guild_id", guildId);
-  if (ticketType) params.set("ticket_type", ticketType);
-  const url = `${API_URL}/dashboard/me/tickets?${params}`;
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    fetch(url, { credentials: "include", signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data: TicketsResponse) => setResult({ url, data }))
-      .catch(() => {
-        if (!controller.signal.aborted) setResult({ url });
-      });
-
-    return () => controller.abort();
-  }, [url, attempt]);
-
-  const retry = useCallback(() => {
-    setResult(undefined);
-    setAttempt((n) => n + 1);
-  }, []);
-
-  const current = result?.url === url ? result : undefined;
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["tickets", "list", { page, guildId, ticketType }],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ page: String(page) });
+      if (guildId) params.set("guild_id", guildId);
+      if (ticketType) params.set("ticket_type", ticketType);
+      return apiGet<TicketsResponse>(`/dashboard/me/tickets?${params}`, signal);
+    },
+  });
 
   return {
-    data: current?.data,
-    error: current !== undefined && !current.data,
-    loading: current === undefined,
-    retry,
+    data,
+    error: isError && !data,
+    loading: isPending,
+    retry: () => void refetch(),
   };
 }
