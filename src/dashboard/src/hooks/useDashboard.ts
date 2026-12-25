@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { IconName } from "lucide-react/dynamic";
+import { HttpError, apiGet } from "@/lib/api";
 import { LOGIN_URL } from "./useAuth";
 
-const API_URL = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api`;
 export type NavLeaf = {
   id: string;
   label: string;
@@ -20,33 +21,22 @@ export type NavSection = {
   items: NavItem[];
 };
 
-export function useDashboard() {
-  const [sections, setSections] = useState<NavSection[] | null | undefined>(
-    undefined,
-  );
+export function useDashboard(guildId?: string) {
+  const { data, error } = useQuery({
+    queryKey: ["dashboard", guildId ?? "me"],
+    queryFn: ({ signal }) =>
+      apiGet<NavSection[]>(
+        guildId ? `/dashboard/guilds/${guildId}` : "/dashboard/me",
+        signal,
+      ),
+  });
+
+  const unauthorized = error instanceof HttpError && error.status === 401;
 
   useEffect(() => {
-    const controller = new AbortController();
+    if (unauthorized) window.location.assign(LOGIN_URL);
+  }, [unauthorized]);
 
-    fetch(`${API_URL}/dashboard/me`, {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (res.status === 401) {
-          window.location.assign(LOGIN_URL);
-          return undefined;
-        }
-        if (!res.ok) throw new Error(`Dashboard request failed: ${res.status}`);
-        return res.json();
-      })
-      .then(setSections)
-      .catch(() => {
-        if (!controller.signal.aborted) setSections(null);
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  return sections;
+  if (unauthorized) return undefined;
+  return data ?? (error ? null : undefined);
 }
