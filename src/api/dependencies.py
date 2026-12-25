@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import Depends, Request, HTTPException
+from .types.nav import Permission
+from dataclasses import dataclass
 
 import discord
 
@@ -22,20 +24,44 @@ def current_user(request: Request) -> dict:
 def get_current_user_id(user: dict = Depends(current_user)) -> int:
     return int(user["id"])
 
+@dataclass(slots=True)
+class GuildPermissionData:
+    lily: set[str]
+    discord: discord.Permissions
+
 async def get_permissions(
     guild_id: int,
     bot: LilyBot,
-    user_id: int = Depends(get_current_user_id),
-) -> set[str]:
+    user: dict = Depends(current_user),
+) -> GuildPermissionData:
     guild = bot.get_guild(guild_id)
+
     if guild is None:
         raise HTTPException(404, "Guild not found")
 
     try:
-        member = await guild.fetch_member(user_id)
+        member = await guild.fetch_member(int(user["id"]))
     except discord.NotFound:
         raise HTTPException(404, "Guild not found")
 
-    return set()
+    lily_permissions = bot.get_db.get_permissions(
+        guild_id=guild.id,
+        role_ids={role.id for role in member.roles},
+    )
 
-GuildPermissions = Annotated[set[str], Depends(get_permissions)]
+    return GuildPermissionData(
+        lily=lily_permissions,
+        discord=member.guild_permissions,
+    )
+
+def require(requirement: Permission):
+    def dependency(perms: GuildPermissions) -> None:
+        if not requirement.allows(discord_perms=perms.discord, lily_perms=perms.lily):
+            raise HTTPException(403, "Missing permissions")
+
+    return dependency
+
+GuildPermissions = Annotated[
+    GuildPermissionData,
+    Depends(get_permissions),
+]

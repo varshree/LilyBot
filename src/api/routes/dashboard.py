@@ -1,41 +1,24 @@
 from fastapi import APIRouter, Depends, Query
 from datetime import datetime, timedelta, timezone
-from ..dependencies import current_user, GuildPermissions, LilyBot
-from ..types.dashboard import ActivityItem, Overview, OverviewStats, Server, Team
-from ..types.nav import NavSection, NavItem, NavLeaf, NavNode
+from ..dependencies import (
+    current_user, 
+    GuildPermissions, 
+    LilyBot, 
+    GuildPermissionData
+)
+from ..types.dashboard import (
+    ActivityItem, 
+    Overview, 
+    OverviewStats, 
+    Server, 
+    Team
+)
+from ..types.nav import NavSection, NavNode
+from ..configs.navigation import USER_NAVIGATION, GUILD_NAVIGATION
 
 import discord
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
-
-
-USER_NAVIGATION = [
-    NavSection(title="Me", items=[
-        NavItem(id="overview", label="Overview", icon="layout-dashboard", path="/dashboard"),
-        NavItem(id="settings", label="Settings", icon="settings", path="/dashboard/settings"),
-    ]),
-
-    NavSection(title="Activity", items=[
-        NavItem(id="cases", label="My Cases", icon="shield-alert", path="/dashboard/cases"),
-        NavItem(id="tickets", label="My Tickets", icon="ticket", path="/dashboard/tickets"),
-        NavItem(id="applications", label="Applications", icon="clipboard-list", path="/dashboard/applications")
-    ]),
-
-    NavSection(title="Account", items=[
-        NavItem(id="privacy", label="Privacy & Data", icon="lock", path="/dashboard/privacy"),
-    ]),
-]
-
-GUILD_NAVIGATION = [
-    NavSection(title="Management", items=[
-            NavItem(id="staff", label="Staff", icon="users", children=[
-                NavLeaf(id="quota", label="Quota", icon="target",
-                        path="/dashboard/staff/quota", permission="quota.manage"),
-                NavLeaf(id="applications", label="Applications", icon="file-text",
-                        path="/dashboard/staff/applications", permission="applications.manage"),
-            ]),
-        ]),
-]
 
 @router.get("/me", response_model=list[NavSection], dependencies=[Depends(current_user)])
 async def my_dashboard():
@@ -73,7 +56,13 @@ async def overview(bot: LilyBot, user=Depends(current_user)) -> Overview:
             except discord.HTTPException:
                 continue
 
-        if not member.guild_permissions.manage_guild:
+        perms = GuildPermissionData(
+            lily=bot.get_db.get_permissions(
+                guild_id=guild.id, role_ids={role.id for role in member.roles}
+            ),
+            discord=member.guild_permissions,
+        )
+        if not filter_navigation(GUILD_NAVIGATION, perms):
             continue
 
         servers.append(Server(
@@ -282,14 +271,16 @@ async def get_tickets(
     }
 
 
-def filter_navigation(navigation: list[NavSection], permissions: set[str]) -> list[NavSection]:
+def filter_navigation(navigation: list[NavSection], permissions: GuildPermissionData) -> list[NavSection]:
     def allowed(node: NavNode) -> bool:
-        return node.permission is None or node.permission in permissions
+        return node.permissions is None or node.permissions.allows(permissions.discord, permissions.lily)
 
     sections = []
     for section in navigation:
         items = []
-        for item in filter(allowed, section.items):
+        for item in section.items:
+            if not allowed(item):
+                continue
             children = [child for child in item.children if allowed(child)]
             if item.children and not children:
                 continue

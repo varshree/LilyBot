@@ -1,10 +1,11 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, model_validator
+from .permissions import Permission
 
 class NavNode(BaseModel):
     id: str
     label: str
     icon: str
-    permission: str | None = Field(default=None, exclude=True)
+    permissions: Permission | None = None
 
 
 class NavLeaf(NavNode):
@@ -14,6 +15,12 @@ class NavLeaf(NavNode):
 class NavItem(NavNode):
     path: str | None = None
     children: list[NavLeaf] = []
+
+    @model_validator(mode="after")
+    def path_or_children(self):
+        if (self.path is None) != bool(self.children):
+            raise ValueError("NavItem needs either a path or children, not both")
+        return self
 
 class NavSection(BaseModel):
     title: str
