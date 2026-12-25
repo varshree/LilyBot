@@ -21,8 +21,16 @@ export type NavSection = {
   items: NavItem[];
 };
 
+export type Guild = {
+  id: string;
+  name: string;
+  icon_url: string | null;
+  banner: string | null;
+  member_count: number | null;
+};
+
 export function useDashboard(guildId?: string) {
-  const { data, error } = useQuery({
+  const dashboard = useQuery({
     queryKey: ["dashboard", guildId ?? "me"],
     queryFn: ({ signal }) =>
       apiGet<NavSection[]>(
@@ -31,12 +39,26 @@ export function useDashboard(guildId?: string) {
       ),
   });
 
-  const unauthorized = error instanceof HttpError && error.status === 401;
+  const guild = useQuery({
+    queryKey: ["guild", guildId],
+    queryFn: ({ signal }) => apiGet<Guild>(`/auth/guilds/${guildId}`, signal),
+    enabled: !!guildId,
+  });
+
+  const unauthorized = [dashboard.error, guild.error].some(
+    (error) => error instanceof HttpError && error.status === 401,
+  );
 
   useEffect(() => {
     if (unauthorized) window.location.assign(LOGIN_URL);
   }, [unauthorized]);
 
   if (unauthorized) return undefined;
-  return data ?? (error ? null : undefined);
+
+  return {
+    data: dashboard.data ?? (dashboard.error ? null : undefined),
+    guild: guild.data,
+    isLoading: dashboard.isLoading || (!!guildId && guild.isLoading),
+    error: dashboard.error ?? guild.error,
+  };
 }

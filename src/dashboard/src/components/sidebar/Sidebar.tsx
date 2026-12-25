@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 import { DynamicIcon } from "lucide-react/dynamic";
 
 import {
@@ -22,7 +22,7 @@ import {
   useSidebar,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import type { NavSection } from "../../hooks/useDashboard";
+import type { Guild, NavSection } from "../../hooks/useDashboard";
 import { useAuth } from "../../hooks/useAuth";
 
 const item =
@@ -30,10 +30,62 @@ const item =
 const subItem =
   "h-10! gap-3! rounded-lg! text-[0.95rem]! [&_svg]:size-4.5! max-md:h-11! max-md:text-base!";
 
+function bannerUrl({ id, banner }: Guild) {
+  if (!banner) return null;
+  if (banner.startsWith("http")) return banner;
+  const ext = banner.startsWith("a_") ? "gif" : "png";
+  return `https://cdn.discordapp.com/banners/${id}/${banner}.${ext}?size=512`;
+}
+
+function GuildHeader({ guild }: { guild: Guild }) {
+  const banner = bannerUrl(guild);
+
+  return (
+    <div
+      className={`relative flex flex-col justify-between overflow-hidden ${
+        banner ? "h-36 bg-black text-white" : "border-b border-sidebar-border"
+      }`}
+    >
+      {banner && (
+        <>
+          <img
+            src={banner}
+            alt=""
+            className="absolute inset-0 size-full object-cover"
+          />
+          <div className="absolute inset-0 bg-linear-to-b from-black/70 via-transparent to-black/60" />
+        </>
+      )}
+
+      <div className="relative flex items-center gap-2 p-3 max-md:pr-12">
+        {guild.icon_url && (
+          <img
+            src={guild.icon_url}
+            alt=""
+            className="size-7 shrink-0 rounded-full"
+          />
+        )}
+        <span className="truncate text-base font-semibold" title={guild.name}>
+          {guild.name}
+        </span>
+      </div>
+
+      {guild.member_count != null && (
+        <div className="relative m-3 flex items-center gap-2 self-start rounded-full bg-black/60 px-3 py-1 text-sm text-white">
+          <Users className="size-4" />
+          {guild.member_count.toLocaleString()} members
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardSidebar({
   sections,
+  guild,
 }: {
   sections: NavSection[];
+  guild?: Guild;
 }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
@@ -42,15 +94,21 @@ export default function DashboardSidebar({
 
   return (
     <Sidebar>
-      <SidebarHeader className="px-3 pt-3">
-        <Link
-          to="/"
-          onClick={closeMobile}
-          className="px-2 py-1 font-(family-name:--font-hand) text-[2rem]"
-        >
-          Lily
-        </Link>
-      </SidebarHeader>
+      {guild ? (
+        <SidebarHeader className="p-0">
+          <GuildHeader guild={guild} />
+        </SidebarHeader>
+      ) : (
+        <SidebarHeader className="px-3 pt-3">
+          <Link
+            to="/"
+            onClick={closeMobile}
+            className="px-2 py-1 font-(family-name:--font-hand) text-[2rem]"
+          >
+            Lily
+          </Link>
+        </SidebarHeader>
+      )}
 
       <SidebarContent>
         {sections.map((section) => (
