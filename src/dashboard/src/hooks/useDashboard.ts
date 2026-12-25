@@ -34,7 +34,7 @@ export function useDashboard(guildId?: string) {
     queryKey: ["dashboard", guildId ?? "me"],
     queryFn: ({ signal }) =>
       apiGet<NavSection[]>(
-        guildId ? `/dashboard/guilds/${guildId}` : "/dashboard/me",
+        guildId ? `/guilds/${guildId}` : "/dashboard/me",
         signal,
       ),
   });
