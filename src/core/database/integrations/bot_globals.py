@@ -15,6 +15,7 @@ from typing import Any, Collection, Literal, Optional, TypeVar
 from rapidfuzz import fuzz, process
 
 import json
+import asyncio
 import sqlite3
 
 
@@ -476,7 +477,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         row = await self.fetch_one(
             """
             SELECT u.user_id, u.username, u.global_name, u.avatar_url,
-                   u.avatar_decoration_url, u.timezone, m.prefix,
+                   u.avatar_decoration_url, u.banner_url,u.timezone, m.prefix,
                    a.timestamp, a.display_name, a.reason
             FROM users u
             LEFT JOIN members m
@@ -496,7 +497,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     async def get_user(self, user_id: int) -> User:
         row = await self.fetch_one(
             """
-            SELECT user_id, username, global_name, avatar_url, avatar_decoration_url, timezone
+            SELECT user_id, username, global_name, avatar_url, avatar_decoration_url, timezone, banner_url
             FROM users
             WHERE user_id = ?
             """,
@@ -1191,6 +1192,131 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         return row["count"]
 
+    async def case_overview(self, guild_id: int, moderator_id: int | None = None, period: str = "7d"):
+        periods = {period: {"7d": 7, "30d": 30, "90d": 90}[period]}
+        top_targets = 10
+        mod_type = "COALESCE(NULLIF(LOWER(TRIM(mod_type)), ''), 'unknown')"
+
+        now = datetime.now(timezone.utc)
+        now = now.replace(microsecond=now.microsecond // 1000 * 1000)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        iso_now = now.isoformat(timespec="milliseconds")
+
+        windows = {}
+        for key, days in periods.items():
+            start = midnight - timedelta(days=days - 1)
+            shift = timedelta(days=days)
+            for side, lo, hi in (("current", start, now),
+                                 ("previous", start - shift, now - shift)):
+                windows[key, side] = (lo.isoformat(timespec="milliseconds"),
+                                      hi.isoformat(timespec="milliseconds"))
+
+        window_params = [
+            value
+            for (key, side), (lo, hi) in windows.items()
+            for value in (key, side, lo, hi)
+        ]
+        history_start = midnight - timedelta(days=2 * max(periods.values()) - 1)
+
+        daily_sql = f"""
+            SELECT date(timestamp) AS day,
+                   {mod_type} AS mod_type,
+                   strftime('%H:%M:%f', timestamp) >= strftime('%H:%M:%f', ?) AS after_cutoff,
+                   COUNT(*) AS cases
+            FROM modlogs
+            WHERE guild_id = ? AND deleted IS NOT 1
+              AND (? IS NULL OR moderator_id = ?)
+              AND timestamp >= ?
+              AND timestamp < ?
+            GROUP BY 1, 2, 3
+        """
+
+        actor_sql = """
+            WITH windows(period, side, lo, hi) AS (VALUES {values}),
+            grouped AS (
+                SELECT w.period, w.side, m.{column} AS actor_id, COUNT(*) AS cases
+                FROM windows AS w
+                CROSS JOIN modlogs AS m
+                  ON m.guild_id = ? AND m.deleted IS NOT 1
+                 AND m.timestamp >= w.lo
+                 AND m.timestamp < w.hi
+                WHERE (? IS NULL OR m.moderator_id = ?)
+                GROUP BY w.period, w.side, m.{column}
+            ),
+            ranked AS (
+                SELECT *,
+                       COUNT(*) OVER (PARTITION BY period, side) AS unique_count,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY period, side ORDER BY cases DESC, actor_id
+                       ) AS position
+                FROM grouped
+            )
+            SELECT period, side, actor_id, cases, unique_count
+            FROM ranked
+            WHERE ? IS NULL OR position <= ?
+            ORDER BY period, side, position
+        """
+        values = ",".join(["(?, ?, ?, ?)"] * len(windows))
+
+        overall_sql = """
+            SELECT COUNT(*) AS total_cases,
+                    COUNT(DISTINCT moderator_id) AS unique_moderators,
+                    COUNT(DISTINCT target_user_id) AS unique_targets,
+                    MIN(timestamp) AS first_case_at,
+                    MAX(timestamp) AS last_case_at,
+                    SUM(CASE WHEN timestamp IS NULL OR timestamp = '' THEN 1 ELSE 0 END)
+                        AS unparseable_timestamps
+            FROM modlogs
+            WHERE guild_id = ? AND deleted IS NOT 1
+              AND (? IS NULL OR moderator_id = ?)
+        """
+        
+        daily = await self.fetch_all(daily_sql, (
+            iso_now, guild_id, moderator_id, moderator_id,
+            history_start.isoformat(timespec="milliseconds"), iso_now,
+        ))
+
+        moderators = await self.fetch_all(
+            actor_sql.format(values=values, column="moderator_id"),
+            (*window_params, guild_id, None, None, None, None),
+        )
+
+        targets = await self.fetch_all(
+            actor_sql.format(values=values, column="target_user_id"),
+            (*window_params, guild_id, moderator_id, moderator_id,
+            top_targets, top_targets),
+        )
+
+        overall = await self.fetch_one(
+            overall_sql,
+            (guild_id, moderator_id, moderator_id),
+        )
+
+        actor_ids = list({row["actor_id"] for row in (*moderators, *targets)})
+        user_rows = await self.fetch_all(
+            """
+            SELECT ids.value AS user_id,
+                   u.username,
+                   u.global_name,
+                   u.avatar_url
+            FROM json_each(?) AS ids
+            LEFT JOIN users AS u ON u.user_id = ids.value
+            """,
+            (json.dumps(actor_ids),),
+        )
+        users = {row["user_id"]: dict(row) for row in user_rows}
+
+        return {
+            "users": users,
+            "now": now,
+            "periods": periods,
+            "windows": windows,
+            "daily": daily,
+            "moderators": moderators,
+            "targets": targets,
+            "overall": dict(overall),
+        }
+
     # ----------------------------------------------------------------------- #
     # Appeals
     # ----------------------------------------------------------------------- #
@@ -1439,7 +1565,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         transcripts_reference: int | None,
         transcript_channel: int,
     ) -> TicketLog:
-        """Prefers the secondary (supplementary) guild when one is connected."""
         timestamp = datetime.now(UTC).isoformat()
 
         await self.ensure_member(opened_user_id, guild_id)
@@ -1659,7 +1784,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             """
             SELECT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                    s.responsibility, s.staff_id AS user_id,
-                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.banner_url ,u.timezone,
                    m.prefix, a.timestamp, a.display_name, a.reason
             FROM staffs s
             LEFT JOIN users u ON u.user_id = s.staff_id
@@ -1683,7 +1808,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                 s.responsibility,
                 s.staff_id AS user_id,
-                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,u.banner_url,
                 m.prefix, a.timestamp, a.display_name, a.reason,
                 GROUP_CONCAT(DISTINCT sr.role_id) AS role_ids,
                 (
@@ -1735,7 +1860,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 srk.priority, srk.guild_id, r.role_id, r.role_type,
                 s.staff_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale, s.responsibility,
                 s.staff_id AS user_id,
-                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,u.banner_url,
                 m.prefix, a.timestamp, a.display_name, a.reason
             FROM staff_ranks srk
             JOIN roles r
@@ -1807,7 +1932,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             """
             SELECT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                    s.responsibility, s.staff_id AS user_id,
-                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                   u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone, u.banner_url,
                    m.prefix, a.timestamp, a.display_name, a.reason
             FROM staff_roles sr
             JOIN staffs s ON s.staff_id = sr.staff_id AND s.guild_id = sr.guild_id
@@ -1839,7 +1964,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             """
             SELECT DISTINCT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired,
                             s.stale, s.responsibility, s.staff_id AS user_id,
-                            u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                            u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone, u.banner_url,
                             m.prefix, a.timestamp, a.display_name, a.reason
             FROM staffs s
             LEFT JOIN users u ON u.user_id = s.staff_id
@@ -2456,7 +2581,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         row = await self.fetch_one(
             """
             SELECT lp.id, lp.staff_id, lp.guild_id, lp.message_id, lp.reason, lp.days,
-                   u.avatar_url FROM leaves_pending lp LEFT JOIN users u ON u.user_id = lp.staff_id
+                   u.avatar_url, u.avatar_decoration_url, u.banner_url FROM leaves_pending lp LEFT JOIN users u ON u.user_id = lp.staff_id
             WHERE lp.staff_id = ? AND lp.guild_id = ?
             LIMIT 1
             """,
@@ -2468,7 +2593,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         rows = await self.fetch_all(
             """
             SELECT lp.id, lp.staff_id, lp.guild_id, lp.message_id, lp.reason, lp.days,
-                   u.avatar_url FROM leaves_pending lp LEFT JOIN users u ON u.user_id = lp.staff_id
+                   u.avatar_url, u.banner_url, u.avatar_decoration_url FROM leaves_pending lp LEFT JOIN users u ON u.user_id = lp.staff_id
             """
         )
         return [PendingLeave.from_row(row) for row in rows]
@@ -2616,7 +2741,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             SELECT
                 s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
                 s.responsibility, s.staff_id AS user_id,
-                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url, u.timezone, u.banner_url,
                 m.prefix, a.timestamp, a.display_name, a.reason,
                 q.quota_id, q.role_id, q.min_msg, q.min_ms,
                 q.on_quota_passed, q.on_quota_failed, q.check_by,q.active,
@@ -2804,19 +2929,34 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         display_name: str | None = None,
         avatar_url: str | None = None,
         avatar_decoration_url: str | None = None,
-
+        banner_url: str | None = None
     ) -> None:
         await self.execute(
             """
-            INSERT INTO users (user_id, username, global_name, avatar_url, avatar_decoration_url)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO users (
+                user_id,
+                username,
+                global_name,
+                avatar_url,
+                avatar_decoration_url,
+                banner_url
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
-                username              = COALESCE(excluded.username, username),
-                global_name           = COALESCE(excluded.global_name, global_name),
-                avatar_url            = COALESCE(excluded.avatar_url, avatar_url),
-                avatar_decoration_url = excluded.avatar_decoration_url
+                username = COALESCE(excluded.username, users.username),
+                global_name = COALESCE(excluded.global_name, users.global_name),
+                avatar_url = COALESCE(excluded.avatar_url, users.avatar_url),
+                avatar_decoration_url = COALESCE(excluded.avatar_decoration_url, users.avatar_decoration_url),
+                banner_url = COALESCE(excluded.banner_url, users.banner_url)
             """,
-            (member_id, name, display_name, avatar_url, avatar_decoration_url),
+            (
+                member_id,
+                name,
+                display_name,
+                avatar_url,
+                avatar_decoration_url,
+                banner_url
+            ),
         )
 
         await self.execute(
@@ -2832,11 +2972,9 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         staff_id: int,
         guild_id: int,
         member_role_ids: set[int],
-        boosted_roles: dict[int, float],
-        avatar_url: str | None = None,
-        name: str | None = None,
+        boosted_roles: dict[int, float]
     ) -> LevelUp | None:
-        """Update profile + message/XP counts. Returns a ``LevelUp`` if the member leveled up."""
+        await self.ensure_member(staff_id, guild_id)
         xp_gain = round(1 * self.get_xp_multiplier(member_role_ids, boosted_roles))
 
         row = await self.fetch_one(
@@ -2908,7 +3046,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         rows = await self.fetch_all(
             f"""
-            SELECT m.member_id, m.name, u.avatar_url, msg.{column} AS messages
+            SELECT m.member_id, m.name, u.avatar_url, u.banner_url, u.avatar_decoration_url,msg.{column} AS messages
             FROM messages msg
             INNER JOIN members m
                 ON m.member_id = msg.member_id AND m.guild_id = msg.guild_id
