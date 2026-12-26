@@ -116,6 +116,7 @@ class User:
     global_name: Optional[str] = None
     avatar_url: Optional[str] = None
     avatar_decoration_url: Optional[str] = None
+    banner_url: Optional[str] = None
     timezone: Optional[str] = None
 
     @property
@@ -160,6 +161,7 @@ class User:
             username=row["username"],
             global_name=row["global_name"],
             avatar_url=row["avatar_url"],
+            banner_url=row["banner_url"],
             avatar_decoration_url=row["avatar_decoration_url"],
             timezone=row["timezone"],
         )
