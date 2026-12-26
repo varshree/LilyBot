@@ -174,6 +174,21 @@ class LilyUtility(commands.Cog):
         if afk_mentions:
             await message.reply("\n".join(afk_mentions), allowed_mentions=discord.AllowedMentions.none())
 
+    async def update_user(self, message: discord.Message):
+        bot: "Lily" = self.bot
+
+        if message.guild is None:
+            return
+
+        await bot.get_db.update_user(
+            member_id=message.author.id,
+            guild_id=message.guild.id,
+            name=message.author.name,
+            display_name=message.author.display_name,
+            avatar_url=message.author.display_avatar.url,
+            avatar_decoration_url=message.author.avatar_decoration.url if message.author.avatar_decoration else None
+        )
+
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.author.bot:
@@ -187,6 +202,7 @@ class LilyUtility(commands.Cog):
 
         await self.quote_generator(message)
         await self.afk_evaluator(message)
+        await self.update_user(message)
     
     async def command_autocomplete(
         self,

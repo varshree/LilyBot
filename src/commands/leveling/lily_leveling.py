@@ -224,9 +224,7 @@ class LilyLeveling(commands.Cog):
                 staff_id=message.author.id,
                 guild_id=message.guild.id,
                 member_role_ids=member_role_ids,
-                boosted_roles=boosted_roles,
-                avatar_url=message.author.display_avatar.url,
-                name=message.author.name,
+                boosted_roles=boosted_roles
             )
 
             if result is None:
