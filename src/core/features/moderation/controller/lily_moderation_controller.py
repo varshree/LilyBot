@@ -104,7 +104,15 @@ async def _validate_moderation_target(
         await bot.send(ctx, embed=simple_embed("Invalid user.", "cross"))
         return None
 
-    member: discord.Member | discord.User = user_input
+    member: discord.Member | discord.User | None = ctx.guild.get_member(user_id)
+    if member is None:
+        try:
+            member = await ctx.guild.fetch_member(user_id)
+        except discord.NotFound:
+            member = user_input  
+        except discord.HTTPException:
+            await bot.send(ctx, embed=simple_embed("Could not verify this user's roles, try again.", "cross"))
+            return None
 
     if isinstance(member, discord.Member):
         if member.id == author.id:
@@ -126,7 +134,7 @@ async def _validate_moderation_target(
             ))
             return None
 
-        if member.top_role >= author.top_role:
+        if member.top_role >= author.top_role and author.id != ctx.guild.owner_id:
             await bot.send(ctx, embed=simple_embed(
                 "You cannot act on this user their role is higher than or equal to yours.", "cross"
             ))
@@ -146,7 +154,7 @@ async def _validate_moderation_target(
 
 async def ban_user(
     ctx: commands.Context | discord.Interaction,
-    user_input,
+    user_input: discord.User | discord.Member,
     reason="No reason provided",
     proofs: list | None = None,
     delete_message_days: int = 7
@@ -175,7 +183,6 @@ async def ban_user(
 
     assert isinstance(ctx.guild, discord.Guild)
 
-    """ Validate the target first """
     result = await _validate_moderation_target(ctx, user_input)
     if result is None:
         return
@@ -642,7 +649,7 @@ async def warn(
         await bot.send(ctx, embed=simple_embed("I cannot warn this user", 'cross'))
         return
 
-    if member.top_role >= author.top_role:
+    if member.top_role >= author.top_role and author.id != ctx.guild.owner_id:
         await bot.send(ctx, embed=simple_embed("I cannot warn a user with a role equal to or higher than yours.", 'cross'))
         return
 
