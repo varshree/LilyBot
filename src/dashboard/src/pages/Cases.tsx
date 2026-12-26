@@ -28,7 +28,6 @@ export default function CasesPage() {
     });
   }
 
-  // Start at the top of the list on a new page or filter
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
   }, [page, guildId, caseType]);

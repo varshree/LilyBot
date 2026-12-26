@@ -34,14 +34,14 @@ export function useDashboard(guildId?: string) {
     queryKey: ["dashboard", guildId ?? "me"],
     queryFn: ({ signal }) =>
       apiGet<NavSection[]>(
-        guildId ? `/guilds/${guildId}` : "/dashboard/me",
+        guildId ? `/dashboard/guilds/${guildId}` : "/dashboard/me",
         signal,
       ),
   });
 
   const guild = useQuery({
     queryKey: ["guild", guildId],
-    queryFn: ({ signal }) => apiGet<Guild>(`/auth/guilds/${guildId}`, signal),
+    queryFn: ({ signal }) => apiGet<Guild>(`/guild/${guildId}`, signal),
     enabled: !!guildId,
   });
 

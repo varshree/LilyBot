@@ -387,7 +387,7 @@ export default function Overview() {
                       className="h-full w-28 shrink-0 snap-start lg:w-60"
                     >
                       <Link
-                        to={`/dashboard/servers/${server.id}`}
+                        to={`/dashboard/guilds/${server.id}`}
                         aria-label={`Manage ${server.name}`}
                         className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-bg) no-underline transition duration-200 hover:-translate-y-1 hover:border-(--color-accent) hover:shadow-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
                       >
