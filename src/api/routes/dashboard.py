@@ -13,7 +13,7 @@ from ..types.dashboard import (
     Server, 
     Team
 )
-from ..types.nav import NavSection, NavNode
+from ..types.nav import NavSection, NavNode, NavLeaf
 from ..configs.navigation import USER_NAVIGATION, GUILD_NAVIGATION
 
 import discord
@@ -25,8 +25,15 @@ async def my_dashboard():
     return USER_NAVIGATION
 
 @router.get("/guilds/{guild_id}", response_model=list[NavSection])
-async def guild_dashboard(permissions: GuildPermissions):
-    return filter_navigation(GUILD_NAVIGATION, permissions)
+async def guild_dashboard(
+    guild_id: int,
+    permissions: GuildPermissions,
+):
+    return filter_navigation(
+        GUILD_NAVIGATION,
+        permissions,
+        guild_id=guild_id
+    )
 
 @router.get("/me/overview")
 async def overview(bot: LilyBot, user=Depends(current_user)) -> Overview:
@@ -62,7 +69,7 @@ async def overview(bot: LilyBot, user=Depends(current_user)) -> Overview:
             ),
             discord=member.guild_permissions,
         )
-        if not filter_navigation(GUILD_NAVIGATION, perms):
+        if not filter_navigation(GUILD_NAVIGATION, perms, guild_id=guild_id):
             continue
 
         servers.append(Server(
@@ -271,20 +278,59 @@ async def get_tickets(
     }
 
 
-def filter_navigation(navigation: list[NavSection], permissions: GuildPermissionData) -> list[NavSection]:
+def filter_navigation(
+    navigation: list[NavSection],
+    permissions: GuildPermissionData,
+    guild_id: int,
+) -> list[NavSection]:
+
     def allowed(node: NavNode) -> bool:
-        return node.permissions is None or node.permissions.allows(permissions.discord, permissions.lily)
+        return (
+            node.permissions is None
+            or node.permissions.allows(
+                permissions.discord,
+                permissions.lily,
+            )
+        )
+
+    def resolve(node: NavLeaf) -> NavLeaf:
+        return node.model_copy(
+            update={"path": node.path.format(guild_id=guild_id)}
+        )
 
     sections = []
+
     for section in navigation:
         items = []
+
         for item in section.items:
             if not allowed(item):
                 continue
-            children = [child for child in item.children if allowed(child)]
+
+            children = [
+                resolve(child)
+                for child in item.children
+                if allowed(child)
+            ]
+
             if item.children and not children:
                 continue
-            items.append(item.model_copy(update={"children": children}))
+
+            items.append(
+                item.model_copy(
+                    update={
+                        "path": (
+                            item.path.format(guild_id=guild_id)
+                            if item.path else None
+                        ),
+                        "children": children,
+                    }
+                )
+            )
+
         if items:
-            sections.append(NavSection(title=section.title, items=items))
+            sections.append(
+                NavSection(title=section.title, items=items)
+            )
+
     return sections
