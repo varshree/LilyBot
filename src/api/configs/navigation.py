@@ -134,13 +134,13 @@ GUILD_NAVIGATION = [
             id="moderation",
             label="Server Moderation",
             icon="shield",
-            path="/dashboard/moderation",
+            path="/dashboard/guilds/{guild_id}/moderation",
             extra=[
                 page(
                     id="cases",
                     label="Cases",
                     icon="gavel",
-                    path="/dashboard/moderation/cases",
+                    path="/dashboard/guilds/{guild_id}/moderation/cases",
                     permissions=any_perm(
                         "modlogs",
                         "case_edit",
@@ -152,12 +152,11 @@ GUILD_NAVIGATION = [
             permissions=perm("moderation_insights"),
             config=perm("mod_dashboard", discord=MANAGE_GUILD),
         ),
-
         feature(
             id="appeals",
             label="Appeals",
             icon="scale",
-            path="/dashboard/appeals",
+            path="/dashboard/guilds/{guild_id}/appeals",
             main="Queue",
             permissions=APPEALS,
             config=APPEALS,
@@ -169,7 +168,7 @@ GUILD_NAVIGATION = [
             id="staff",
             label="Team",
             icon="users",
-            path="/dashboard/staff",
+            path="/dashboard/guilds/{guild_id}/staff",
             permissions=any_perm(
                 "staff_list",
                 "staff_data",
@@ -178,42 +177,39 @@ GUILD_NAVIGATION = [
                 "staff_remove",
             ),
         ),
-
         feature(
             id="ranks",
             label="Ranks",
             icon="award",
-            path="/dashboard/staff/ranks",
+            path="/dashboard/guilds/{guild_id}/staff/ranks",
             extra=[
                 page(
                     id="rank_history",
                     label="History",
                     icon="history",
-                    path="/dashboard/staff/ranks/history",
+                    path="/dashboard/guilds/{guild_id}/staff/ranks/history",
                     permissions=perm("rank_history"),
                 ),
             ],
             permissions=RANKS,
             config=perm("rank_configure"),
         ),
-
         feature(
             id="quota",
             label="Quota",
             icon="target",
-            path="/dashboard/staff/quota",
+            path="/dashboard/guilds/{guild_id}/staff/quota",
             permissions=any_perm(
                 "quota_evaluate",
                 "quota_manage",
             ),
             config=perm("quota_manage"),
         ),
-
         feature(
             id="infractions",
             label="Infractions",
             icon="triangle-alert",
-            path="/dashboard/staff/infractions",
+            path="/dashboard/guilds/{guild_id}/staff/infractions",
             permissions=any_perm(
                 "strike_show",
                 "strike_add",
@@ -221,12 +217,11 @@ GUILD_NAVIGATION = [
                 "strike_remove",
             ),
         ),
-
         feature(
             id="loa",
             label="Leave",
             icon="calendar-off",
-            path="/dashboard/staff/loa",
+            path="/dashboard/guilds/{guild_id}/staff/loa",
             permissions=any_perm(
                 "loa_show",
                 "loa_add",
@@ -241,28 +236,26 @@ GUILD_NAVIGATION = [
             id="application_forms",
             label="Forms",
             icon="clipboard-list",
-            path="/dashboard/applications/forms",
+            path="/dashboard/guilds/{guild_id}/applications/forms",
             main="All Forms",
             permissions=FORMS,
             config=perm("application_management"),
         ),
-
         link(
             id="application_submissions",
             label="Submissions",
             icon="inbox",
-            path="/dashboard/applications/submissions",
+            path="/dashboard/guilds/{guild_id}/applications/submissions",
             permissions=any_perm(
                 "application_staff",
                 "application_management",
             ),
         ),
-
         link(
             id="application_blocked",
             label="Blocked Applicants",
             icon="user-x",
-            path="/dashboard/applications/blocked",
+            path="/dashboard/guilds/{guild_id}/applications/blocked",
             permissions=perm("applicant_block_unblock"),
         ),
     ]),
@@ -272,7 +265,7 @@ GUILD_NAVIGATION = [
             id="tickets",
             label="All Tickets",
             icon="ticket",
-            path="/dashboard/tickets",
+            path="/dashboard/guilds/{guild_id}/tickets",
             permissions=any_perm(
                 "ticket_retrieve",
                 "ticket_stats",
@@ -280,22 +273,20 @@ GUILD_NAVIGATION = [
                 "ticket_close",
             ),
         ),
-
         feature(
             id="ticket_panels",
             label="Panels",
             icon="panel-top",
-            path="/dashboard/tickets/panels",
+            path="/dashboard/guilds/{guild_id}/tickets/panels",
             main="All Panels",
             permissions=PANELS,
             config=PANELS,
         ),
-
         link(
             id="ticket_blocked",
             label="Blocked Users",
             icon="ban",
-            path="/dashboard/tickets/blocked",
+            path="/dashboard/guilds/{guild_id}/tickets/blocked",
             permissions=perm("ticket_block"),
         ),
     ]),
@@ -305,24 +296,22 @@ GUILD_NAVIGATION = [
             id="leveling",
             label="Leveling",
             icon="trending-up",
-            path="/dashboard/community/leveling",
+            path="/dashboard/guilds/{guild_id}/community/leveling",
             permissions=LEVELING,
             config=LEVELING,
         ),
-
         link(
             id="tags",
             label="Tags",
             icon="tag",
-            path="/dashboard/community/tags",
+            path="/dashboard/guilds/{guild_id}/community/tags",
             permissions=perm("tag", discord=MANAGE_GUILD),
         ),
-
         feature(
             id="custom_roles",
             label="Custom Roles",
             icon="palette",
-            path="/dashboard/community/roles",
+            path="/dashboard/guilds/{guild_id}/community/roles",
             permissions=CUSTOM_ROLES,
             config=CUSTOM_ROLES,
         ),
@@ -333,7 +322,7 @@ GUILD_NAVIGATION = [
             id="general",
             label="General",
             icon="sliders-horizontal",
-            path="/dashboard/settings",
+            path="/dashboard/guilds/{guild_id}/settings",
             permissions=any_perm(
                 "dashboard",
                 "set_prefix",
@@ -341,12 +330,11 @@ GUILD_NAVIGATION = [
                 discord=MANAGE_GUILD,
             ),
         ),
-
         link(
             id="roles",
             label="Roles & Access",
             icon="key-round",
-            path="/dashboard/settings/roles",
+            path="/dashboard/guilds/{guild_id}/settings/roles",
             permissions=ADMIN,
         ),
     ]),

@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import Depends, Request, HTTPException
-from .types.nav import Permission
+from .types.permissions import Permission
 from dataclasses import dataclass
 
 import discord
