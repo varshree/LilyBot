@@ -10,7 +10,6 @@ from ..embeds.staff_management_embed import *
 from src.core.features.permissions.lily_permissions import has_app_permission
 from datetime import datetime, timezone
 
-import matplotlib.pyplot as plt
 import re
 
 from ..components.staff_management_components import (
@@ -23,12 +22,9 @@ from ..components.staff_management_components import (
 from src.core.database.integrations.models import QuotaResult, StaffQuota
 
 import discord
-import asyncio
 import logging
 
 logger = logging.getLogger("lily")
-
-from io import BytesIO
 
 if TYPE_CHECKING:
     from src.lily import Lily
@@ -1081,95 +1077,6 @@ async def evaluate_staff_quota(interaction: discord.Interaction, role: discord.R
     except Exception:
         logger.exception(f"[EvaluateStaffQuota] Failed to evaluate quota for role_id={role.id} in guild_id={interaction.guild.id}")
         await interaction.response.send_message(embed=simple_embed("Failed to evaluate staff quota.", "cross"))
-
-async def get_staffs_timezone_coverage(interaction: discord.Interaction) -> None:
-    if interaction.guild is None:
-        await interaction.response.send_message(embed=simple_embed("This command can only be executed inside an guild", 'cross'))
-        return
-
-    await interaction.response.defer()
-
-    try:
-        bot_db = cast("Lily", interaction.client).db
-        assert bot_db is not None
-        result = await bot_db.get_staffs_timezone_coverage(interaction.guild.id)
-        data = sorted(result.items(), key=lambda x: x[1])
-
-        zones = [x[0] for x in data]
-        counts = [x[1] for x in data]
-
-        fig, ax = plt.subplots(figsize=(10, max(5, 0.5 * len(zones))))
-
-        fig.patch.set_facecolor("#111214")
-        ax.set_facecolor("#111214")
-
-        bars = ax.barh(
-            zones,
-            counts,
-            color="#5a5a5a",
-            edgecolor="#d0d0d0",
-            linewidth=1.5,
-            height=0.6
-        )
-
-        max_count = max(counts) if counts else 0
-        ax.set_xlim(0, max(1, max_count * 1.15))
-
-        ax.tick_params(
-            axis="x",
-            bottom=False,
-            labelbottom=False
-        )
-
-        ax.tick_params(
-            axis="y",
-            colors="#d0d0d0",
-            labelsize=13,
-            length=0
-        )
-
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-
-        ax.grid(False)
-
-        for bar in bars:
-            width = bar.get_width()
-            ax.text(
-                width + max_count * 0.02,
-                bar.get_y() + bar.get_height() / 2,
-                str(int(width)),
-                va="center",
-                ha="left",
-                color="#d0d0d0",
-                fontsize=12,
-                fontweight="bold"
-            )
-
-        ax.margins(y=0.02)
-
-        plt.tight_layout()
-
-        buffer = BytesIO()
-        plt.savefig(
-            buffer,
-            format="png",
-            dpi=150,
-            facecolor="#111214",
-            bbox_inches="tight"
-        )
-        plt.close(fig)
-        buffer.seek(0)
-
-        file = discord.File(
-            buffer,
-            filename="staff_timezone_coverage.png"
-        )
-
-        await interaction.followup.send(file=file)
-    except Exception:
-        logger.exception(f"[GetStaffsTimezoneCoverage] Failed to generate timezone coverage chart for guild_id={interaction.guild.id}")
-        await interaction.followup.send(embed=simple_embed("Failed to generate timezone coverage chart.", "cross"))
 
 async def _record_quota_history(
     bot_db: BotGlobalsDatabaseAccess,

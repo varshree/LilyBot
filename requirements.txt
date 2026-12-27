@@ -10,8 +10,6 @@ aiohttp
 asqlite
 apscheduler
 boto3
-matplotlib
-scipy
 numpy
 httpx
 jishaku
