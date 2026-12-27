@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
-from .routes import auth, frontend, health, dashboard, guilds
+from .routes import auth, frontend, health, dashboard, guild
 
 
 def create_app(lifespan) -> FastAPI:
@@ -24,7 +24,7 @@ def create_app(lifespan) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(dashboard.router)
-    app.include_router(guilds.router)
+    app.include_router(guild.router)
     app.include_router(auth.router)
 
     frontend.register(app)
