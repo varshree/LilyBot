@@ -20,3 +20,35 @@ export async function apiGet<T>(
   if (!res.ok) throw new HttpError(res.status);
   return res.json();
 }
+
+export async function apiPut<T = void>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw new HttpError(res.status);
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+export async function apiPost<T = void>(
+  path: string,
+  body: unknown,
+): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new HttpError(res.status);
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}

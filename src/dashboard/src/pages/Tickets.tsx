@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
-import { Button } from "@/components/ui/button";
+import Button from "@/components/button/Button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TicketCard } from "@/components/tickets/TicketCards";
 import { TicketStats } from "@/components/tickets/TicketStats";
@@ -15,7 +15,7 @@ export default function TicketsPage() {
   const guildId = params.get("guild");
   const ticketType = params.get("type");
 
-  const { data, error, loading, retry } = useTickets({
+  const { data, error, loading } = useTickets({
     page,
     guildId,
     ticketType,
@@ -81,9 +81,6 @@ export default function TicketsPage() {
         {error && (
           <div role="alert" className="space-y-3 py-8 text-center">
             <p>Your tickets couldn't be loaded.</p>
-            <Button variant="outline" onClick={retry}>
-              Try again
-            </Button>
           </div>
         )}
 
@@ -110,7 +107,7 @@ export default function TicketsPage() {
           className="flex shrink-0 items-center justify-between gap-2"
         >
           <Button
-            variant="outline"
+            variant="secondary"
             disabled={!pagination.has_prev}
             onClick={() => update("page", String(page - 1))}
           >
@@ -120,7 +117,7 @@ export default function TicketsPage() {
             Page {pagination.page} of {pagination.max_page}
           </span>
           <Button
-            variant="outline"
+            variant="secondary"
             disabled={!pagination.has_next}
             onClick={() => update("page", String(page + 1))}
           >

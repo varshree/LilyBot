@@ -1,4 +1,4 @@
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, model_validator, Field
 from .permissions import Permission
 
 class NavNode(BaseModel):
@@ -14,7 +14,7 @@ class NavLeaf(NavNode):
 
 class NavItem(NavNode):
     path: str | None = None
-    children: list[NavLeaf] = []
+    children: list[NavLeaf] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def path_or_children(self):

@@ -3,7 +3,6 @@ import { Routes, Route } from "react-router";
 
 import MainLayout from "./Layout";
 import Home from "./pages/Home";
-
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PageSkeleton() {
@@ -94,6 +93,9 @@ const CasesPage = lazy(() => import("./pages/Cases"));
 const TicketsPage = lazy(() => import("./pages/Tickets"));
 const TicketDetailPage = lazy(() => import("./pages/TicketDetail"));
 const CaseOverview = lazy(() => import("./pages/CaseOverview"));
+const StaffOverview = lazy(() => import("./pages/StaffOverview"));
+const StaffRanks = lazy(() => import("./pages/StaffRanks"));
+const RankHistory = lazy(() => import("./pages/RankHistory"));
 
 const load = (key: string, page: ReactNode, fallback = <PageSkeleton />) => (
   <Suspense key={key} fallback={fallback}>
@@ -133,25 +135,42 @@ export default function App() {
           path="cases"
           element={load("cases", <CasesPage />, <TableSkeleton />)}
         />
+
         <Route
           path="tickets"
           element={load("tickets", <TicketsPage />, <TableSkeleton />)}
         />
+
         <Route
           path="tickets/:ticketId"
           element={load("ticket", <TicketDetailPage />, <DetailSkeleton />)}
         />
+
         <Route path="applications" element={<WIP title="Applications" />} />
         <Route path="privacy" element={<WIP title="Privacy & Data" />} />
 
         <Route path="guilds/:guildId">
           <Route index element={<WIP title="Server Overview" />} />
+
           <Route
             path="moderation"
             element={load("moderation", <CaseOverview />)}
           />
+
+          <Route path="staff">
+            <Route index element={load("staff_overview", <StaffOverview />)} />
+
+            <Route path="ranks" element={load("staff_ranks", <StaffRanks />)} />
+            <Route
+              path="ranks/history"
+              element={load("rank_history", <RankHistory />, <TableSkeleton />)}
+            />
+          </Route>
+
           <Route path="*" element={<WIP title="Coming soon" />} />
         </Route>
+
+        <Route path="*" element={<WIP title="Coming soon" />} />
       </Route>
     </Routes>
   );

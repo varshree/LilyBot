@@ -506,6 +506,21 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
         return User.from_row(row) if row else User(id=user_id)
 
+    async def get_users(self, user_ids: set[int]) -> dict[int, User]:
+        rows = await self.fetch_all(
+            """
+            SELECT user_id, username, global_name, avatar_url,
+                avatar_decoration_url, timezone, banner_url
+            FROM users
+            WHERE user_id IN (SELECT value FROM json_each(?))
+            """,
+            (json.dumps(list(user_ids)),),
+        )
+
+        found = {row["user_id"]: User.from_row(row) for row in rows}
+
+        return {uid: found.get(uid) or User(id=uid) for uid in user_ids}
+
     async def set_timezone(self, member_id: int, guild_id: int, timezone: str) -> Member:
         await self.ensure_member(member_id, guild_id)
         await self.execute(
@@ -1800,6 +1815,38 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
         afk = AFK.from_row(row) if row["timestamp"] is not None else None
         return Staff.from_row(row, guild, afk)
+
+    async def get_staffs(self, staff_ids: set[int], guild_id: int) -> dict[int, Staff]:
+        if not staff_ids:
+            return {}
+
+        rows = await self.fetch_all(
+            """
+            SELECT s.staff_id, s.guild_id, s.name, s.joined_on, s.on_loa, s.retired, s.stale,
+                s.responsibility, s.staff_id AS user_id,
+                u.username, u.global_name, u.avatar_url, u.avatar_decoration_url,
+                u.banner_url, u.timezone,
+                m.prefix, a.timestamp, a.display_name, a.reason
+            FROM staffs s
+            LEFT JOIN users u ON u.user_id = s.staff_id
+            LEFT JOIN members m ON m.member_id = s.staff_id AND m.guild_id = s.guild_id
+            LEFT JOIN afk a ON a.member_id = s.staff_id AND a.guild_id = s.guild_id
+            WHERE s.guild_id = ?
+            AND s.staff_id IN (SELECT value FROM json_each(?))
+            """,
+            (guild_id, json.dumps(list(staff_ids))),
+        )
+
+        guild = GuildObject(id=guild_id, prefix=self.get_prefix(guild_id))
+
+        return {
+            row["staff_id"]: Staff.from_row(
+                row,
+                guild,
+                AFK.from_row(row) if row["timestamp"] is not None else None,
+            )
+            for row in rows
+        }
 
     async def get_staff_profile(self, staff_id: int, guild_id: int) -> StaffProfile | None:
         row = await self.fetch_one(
@@ -3147,20 +3194,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             (guild_id,),
         )
         return {row["timezone"]: row["count"] for row in rows}
-
-    async def get_moderation_monthly_analysis(self, guild_id: int) -> dict[str, int]:
-        """``{"YYYY-MM-DD": total}`` for the last 30 days, oldest first."""
-        rows = await self.fetch_all(
-            """
-            SELECT strftime('%Y-%m-%d', timestamp) AS day, COUNT(*) AS total
-            FROM modlogs
-            WHERE guild_id = ? AND timestamp >= DATE('now', '-30 days')
-            GROUP BY day
-            ORDER BY day
-            """,
-            (guild_id,),
-        )
-        return {row["day"]: row["total"] for row in rows}
 
     # ----------------------------------------------------------------------- #
     # Moderation acronyms

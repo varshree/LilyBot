@@ -175,6 +175,7 @@ GUILD_NAVIGATION = [
                 "staff_add",
                 "staff_edit",
                 "staff_remove",
+                discord=("manage_guild", "administrator")
             ),
         ),
         feature(
@@ -188,7 +189,7 @@ GUILD_NAVIGATION = [
                     label="History",
                     icon="history",
                     path="/dashboard/guilds/{guild_id}/staff/ranks/history",
-                    permissions=perm("rank_history"),
+                    permissions=any_perm("rank_history", discord=("manage_guild", "administrator")),
                 ),
             ],
             permissions=RANKS,
@@ -202,6 +203,7 @@ GUILD_NAVIGATION = [
             permissions=any_perm(
                 "quota_evaluate",
                 "quota_manage",
+                discord=("manage_guild", "administrator")
             ),
             config=perm("quota_manage"),
         ),

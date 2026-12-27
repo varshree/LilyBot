@@ -26,9 +26,10 @@ import type { Guild, NavSection } from "../../hooks/useDashboard";
 import { useAuth } from "../../hooks/useAuth";
 
 const item =
-  "h-11! gap-3! rounded-xl! px-3! text-base! [&_svg]:size-5! max-md:h-12! max-md:text-lg!";
+  "h-10! gap-2.5! rounded-lg! px-2.5! text-[0.925rem]! [&_svg]:size-[1.125rem]! max-md:h-11! max-md:text-base!";
+
 const subItem =
-  "h-10! gap-3! rounded-lg! text-[0.95rem]! [&_svg]:size-4.5! max-md:h-11! max-md:text-base!";
+  "h-9! gap-2.5! rounded-lg! text-sm! [&_svg]:size-4! max-md:h-10! max-md:text-[0.925rem]!";
 
 function bannerUrl({ id, banner }: Guild) {
   if (!banner) return null;
