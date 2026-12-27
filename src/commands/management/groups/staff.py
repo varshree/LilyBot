@@ -64,9 +64,3 @@ class StaffCommands(app_commands.Group):
     @app_commands.guild_only()
     async def roles(self, interaction: discord.Interaction):
         await controller.get_all_staff_roles(interaction)
-
-    @app_commands.command(name="coverage", description="get the timezone coverage of all the staffs")
-    @app_permission(command_name="staff_coverage", permissions={"manage_guild"})
-    @app_commands.guild_only()
-    async def coverage(self, interaction: discord.Interaction):
-        await controller.get_staffs_timezone_coverage(interaction)
