@@ -21,3 +21,4 @@ sqlalchemy
 fastapi
 uvicorn
 itsdangerous
+cachetools
