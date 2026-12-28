@@ -18,13 +18,13 @@ USER_NAVIGATION = [
         NavItem(
             id="overview",
             label="Overview",
-            icon="layout-dashboard",
+            icon="squares-four",
             path="/dashboard",
         ),
         NavItem(
             id="settings",
             label="Settings",
-            icon="settings",
+            icon="gear",
             path="/dashboard/settings",
         ),
     ]),
@@ -33,7 +33,7 @@ USER_NAVIGATION = [
         NavItem(
             id="cases",
             label="My Cases",
-            icon="shield-alert",
+            icon="shield-warning",
             path="/dashboard/cases",
         ),
         NavItem(
@@ -45,7 +45,7 @@ USER_NAVIGATION = [
         NavItem(
             id="applications",
             label="Applications",
-            icon="clipboard-list",
+            icon="clipboard-text",
             path="/dashboard/applications",
         ),
     ]),
@@ -60,87 +60,25 @@ USER_NAVIGATION = [
     ]),
 ]
 
-
-def page(
-    id: str,
-    label: str,
-    icon: str,
-    path: str,
-    permissions: Permission,
-) -> NavLeaf:
-    return NavLeaf(
-        id=id,
-        label=label,
-        icon=icon,
-        path=path,
-        permissions=permissions,
-    )
-
-
-def link(
-    id: str,
-    label: str,
-    icon: str,
-    path: str,
-    permissions: Permission,
-) -> NavItem:
-    return NavItem(
-        id=id,
-        label=label,
-        icon=icon,
-        path=path,
-        permissions=permissions,
-    )
-
-
-def feature(
-    id: str,
-    label: str,
-    icon: str,
-    path: str,
-    extra: list[NavLeaf] | None = None,
-    main: str = "Overview",
-    *,
-    permissions: Permission,
-    config: Permission = ADMIN,
-) -> NavItem:
-    return NavItem(
-        id=id,
-        label=label,
-        icon=icon,
-        children=[
-            page(
-                id=f"{id}_overview",
-                label=main,
-                icon="layout-dashboard",
-                path=path,
-                permissions=permissions,
-            ),
-            *(extra or []),
-            page(
-                id=f"{id}_config",
-                label="Configuration",
-                icon="settings",
-                path=f"{path}/configuration",
-                permissions=config,
-            ),
-        ],
-    )
-
-
 GUILD_NAVIGATION = [
     NavSection(title="Moderation", items=[
-        feature(
+        NavItem(
             id="moderation",
             label="Server Moderation",
             icon="shield",
-            path="/dashboard/guilds/{guild_id}/moderation",
-            extra=[
-                page(
+            children=[
+                NavLeaf(
+                    id="moderation_overview",
+                    label="Overview",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/moderation",
+                    permissions=perm("moderation_insights"),
+                ),
+                NavLeaf(
                     id="cases",
                     label="Cases",
                     icon="gavel",
-                    path="/dashboard/guilds/{guild_id}/moderation/cases",
+                    path="/dashboard/guilds/{guild_id}/cases",
                     permissions=any_perm(
                         "modlogs",
                         "case_edit",
@@ -148,23 +86,40 @@ GUILD_NAVIGATION = [
                         discord=("moderate_members", "ban_members"),
                     ),
                 ),
+                NavLeaf(
+                    id="moderation_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/moderation/configuration",
+                    permissions=perm("mod_dashboard", discord=MANAGE_GUILD),
+                ),
             ],
-            permissions=perm("moderation_insights"),
-            config=perm("mod_dashboard", discord=MANAGE_GUILD),
         ),
-        feature(
+        NavItem(
             id="appeals",
             label="Appeals",
-            icon="scale",
-            path="/dashboard/guilds/{guild_id}/appeals",
-            main="Queue",
-            permissions=APPEALS,
-            config=APPEALS,
+            icon="scales",
+            children=[
+                NavLeaf(
+                    id="appeals_overview",
+                    label="Queue",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/appeals",
+                    permissions=APPEALS,
+                ),
+                NavLeaf(
+                    id="appeals_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/appeals/configuration",
+                    permissions=APPEALS,
+                ),
+            ],
         ),
     ]),
 
     NavSection(title="Staff", items=[
-        link(
+        NavItem(
             id="staff",
             label="Team",
             icon="users",
@@ -175,95 +130,128 @@ GUILD_NAVIGATION = [
                 "staff_add",
                 "staff_edit",
                 "staff_remove",
-                discord=("manage_guild", "administrator")
+                discord=("manage_guild", "administrator"),
             ),
         ),
-        feature(
+        NavItem(
             id="ranks",
             label="Ranks",
-            icon="award",
-            path="/dashboard/guilds/{guild_id}/staff/ranks",
-            extra=[
-                page(
+            icon="medal",
+            children=[
+                NavLeaf(
+                    id="ranks_overview",
+                    label="Overview",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/staff/ranks",
+                    permissions=RANKS,
+                ),
+                NavLeaf(
                     id="rank_history",
                     label="History",
-                    icon="history",
+                    icon="clock-counter-clockwise",
                     path="/dashboard/guilds/{guild_id}/staff/ranks/history",
-                    permissions=any_perm("rank_history", discord=("manage_guild", "administrator")),
-                ),
+                    permissions=any_perm(
+                        "rank_history",
+                        discord=("manage_guild", "administrator"),
+                    ),
+                )
             ],
-            permissions=RANKS,
-            config=perm("rank_configure"),
         ),
-        feature(
+        NavItem(
             id="quota",
-            label="Quota",
+            label="Quotas",
             icon="target",
             path="/dashboard/guilds/{guild_id}/staff/quota",
             permissions=any_perm(
                 "quota_evaluate",
                 "quota_manage",
-                discord=("manage_guild", "administrator")
-            ),
-            config=perm("quota_manage"),
+                discord=("manage_guild", "administrator"),
+            )
         ),
-        feature(
+        NavItem(
             id="infractions",
             label="Infractions",
-            icon="triangle-alert",
+            icon="warning",
             path="/dashboard/guilds/{guild_id}/staff/infractions",
             permissions=any_perm(
                 "strike_show",
                 "strike_add",
                 "strike_edit",
                 "strike_remove",
-            ),
+                discord=("manage_guild", "administrator")
+            )
         ),
-        feature(
+        NavItem(
             id="loa",
             label="Leave",
-            icon="calendar-off",
-            path="/dashboard/guilds/{guild_id}/staff/loa",
-            permissions=any_perm(
-                "loa_show",
-                "loa_add",
-                "loa_remove",
-                "loa_delete",
-            ),
+            icon="calendar-x",
+            children=[
+                NavLeaf(
+                    id="loa_overview",
+                    label="Overview",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/staff/loa",
+                    permissions=any_perm(
+                        "loa_show",
+                        "loa_add",
+                        "loa_remove",
+                        "loa_delete",
+                    ),
+                ),
+                NavLeaf(
+                    id="loa_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/staff/loa/configuration",
+                    permissions=ADMIN,
+                ),
+            ],
         ),
     ]),
 
     NavSection(title="Applications", items=[
-        feature(
+        NavItem(
             id="application_forms",
             label="Forms",
-            icon="clipboard-list",
-            path="/dashboard/guilds/{guild_id}/applications/forms",
-            main="All Forms",
-            permissions=FORMS,
-            config=perm("application_management"),
+            icon="clipboard-text",
+            children=[
+                NavLeaf(
+                    id="application_forms_overview",
+                    label="All Forms",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/applications/forms",
+                    permissions=FORMS,
+                ),
+                NavLeaf(
+                    id="application_forms_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/applications/forms/configuration",
+                    permissions=perm("application_management"),
+                ),
+            ],
         ),
-        link(
+        NavItem(
             id="application_submissions",
             label="Submissions",
-            icon="inbox",
+            icon="tray",
             path="/dashboard/guilds/{guild_id}/applications/submissions",
             permissions=any_perm(
                 "application_staff",
                 "application_management",
             ),
         ),
-        link(
+        NavItem(
             id="application_blocked",
             label="Blocked Applicants",
-            icon="user-x",
+            icon="user-minus",
             path="/dashboard/guilds/{guild_id}/applications/blocked",
             permissions=perm("applicant_block_unblock"),
         ),
     ]),
 
     NavSection(title="Tickets", items=[
-        link(
+        NavItem(
             id="tickets",
             label="All Tickets",
             icon="ticket",
@@ -275,52 +263,90 @@ GUILD_NAVIGATION = [
                 "ticket_close",
             ),
         ),
-        feature(
+        NavItem(
             id="ticket_panels",
             label="Panels",
-            icon="panel-top",
-            path="/dashboard/guilds/{guild_id}/tickets/panels",
-            main="All Panels",
-            permissions=PANELS,
-            config=PANELS,
+            icon="browser",
+            children=[
+                NavLeaf(
+                    id="ticket_panels_overview",
+                    label="All Panels",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/tickets/panels",
+                    permissions=PANELS,
+                ),
+                NavLeaf(
+                    id="ticket_panels_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/tickets/panels/configuration",
+                    permissions=PANELS,
+                ),
+            ],
         ),
-        link(
+        NavItem(
             id="ticket_blocked",
             label="Blocked Users",
-            icon="ban",
+            icon="prohibit",
             path="/dashboard/guilds/{guild_id}/tickets/blocked",
             permissions=perm("ticket_block"),
         ),
     ]),
 
     NavSection(title="Community", items=[
-        feature(
+        NavItem(
             id="leveling",
             label="Leveling",
-            icon="trending-up",
-            path="/dashboard/guilds/{guild_id}/community/leveling",
-            permissions=LEVELING,
-            config=LEVELING,
+            icon="trend-up",
+            children=[
+                NavLeaf(
+                    id="leveling_overview",
+                    label="Overview",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/community/leveling",
+                    permissions=LEVELING,
+                ),
+                NavLeaf(
+                    id="leveling_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/community/leveling/configuration",
+                    permissions=LEVELING,
+                ),
+            ],
         ),
-        link(
+        NavItem(
             id="tags",
             label="Tags",
             icon="tag",
             path="/dashboard/guilds/{guild_id}/community/tags",
             permissions=perm("tag", discord=MANAGE_GUILD),
         ),
-        feature(
+        NavItem(
             id="custom_roles",
             label="Custom Roles",
             icon="palette",
-            path="/dashboard/guilds/{guild_id}/community/roles",
-            permissions=CUSTOM_ROLES,
-            config=CUSTOM_ROLES,
+            children=[
+                NavLeaf(
+                    id="custom_roles_overview",
+                    label="Overview",
+                    icon="squares-four",
+                    path="/dashboard/guilds/{guild_id}/community/roles",
+                    permissions=CUSTOM_ROLES,
+                ),
+                NavLeaf(
+                    id="custom_roles_config",
+                    label="Configuration",
+                    icon="gear",
+                    path="/dashboard/guilds/{guild_id}/community/roles/configuration",
+                    permissions=CUSTOM_ROLES,
+                ),
+            ],
         ),
     ]),
 
     NavSection(title="Administration", items=[
-        link(
+        NavItem(
             id="general",
             label="General",
             icon="sliders-horizontal",
@@ -332,10 +358,10 @@ GUILD_NAVIGATION = [
                 discord=MANAGE_GUILD,
             ),
         ),
-        link(
+        NavItem(
             id="roles",
             label="Roles & Access",
-            icon="key-round",
+            icon="key",
             path="/dashboard/guilds/{guild_id}/settings/roles",
             permissions=ADMIN,
         ),

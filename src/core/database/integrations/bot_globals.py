@@ -15,7 +15,6 @@ from typing import Any, Collection, Literal, Optional, TypeVar
 from rapidfuzz import fuzz, process
 
 import json
-import asyncio
 import sqlite3
 
 
@@ -386,7 +385,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         role_type: str = "staff",
         overwrite: bool = True,
     ) -> Role:
-        """Create/update a role config. With ``overwrite=False`` an existing config is kept untouched."""
         role = None if overwrite else await self.get_role_configuration(guild_id, role_id)
 
         if role is None:
@@ -954,7 +952,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     async def fetch_mod_stats(
         self, guild_id: int, moderator_id: int, page_start: int = 0, page_end: int = 0
     ) -> ModStats:
-        """Per-type counters + logs[page_start:page_end] (no logs are fetched when the range is empty)."""
         now = datetime.now(UTC)
         start_today = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
         start_week = (
@@ -1015,7 +1012,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     async def fetch_mod_logs(
         self,
         guild_id: int | None,
-        target_user_id: int,
+        target_user_id: int | None,
         *,
         moderator_id: int | None = None,
         mod_type: str = "all",
@@ -1023,12 +1020,16 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         page_size: int = 3,
     ) -> Page[ModLog]:
 
-        conditions = ["target_user_id = ?", "deleted = 0"]
-        params: list[Any] = [target_user_id]
+        conditions = ["deleted = 0"]
+        params: list[Any] = []
 
         if guild_id is not None:
             conditions.append("guild_id = ?")
             params.append(guild_id)
+
+        if target_user_id is not None:
+            conditions.append("target_user_id = ?")
+            params.append(target_user_id)
 
         if moderator_id is not None:
             conditions.append("moderator_id = ?")
@@ -1207,7 +1208,12 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         return row["count"]
 
-    async def case_overview(self, guild_id: int, moderator_id: int | None = None, period: str = "7d"):
+    async def case_overview(
+            self, 
+            guild_id: int, 
+            moderator_id: int | None = None, 
+            period: str = "7d"
+        ):
         periods = {period: {"7d": 7, "30d": 30, "90d": 90}[period]}
         top_targets = 10
         mod_type = "COALESCE(NULLIF(LOWER(TRIM(mod_type)), ''), 'unknown')"
@@ -1285,9 +1291,32 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             WHERE guild_id = ? AND deleted IS NOT 1
               AND (? IS NULL OR moderator_id = ?)
         """
+
+        daily_unique_sql = """
+            SELECT date(timestamp) AS day,
+                   COUNT(DISTINCT target_user_id) AS targets,
+                   COUNT(DISTINCT moderator_id) AS moderators,
+                   COUNT(DISTINCT CASE
+                       WHEN strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?)
+                       THEN target_user_id END) AS early_targets,
+                   COUNT(DISTINCT CASE
+                       WHEN strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?)
+                       THEN moderator_id END) AS early_moderators
+            FROM modlogs
+            WHERE guild_id = ? AND deleted IS NOT 1
+              AND (? IS NULL OR moderator_id = ?)
+              AND timestamp >= ?
+              AND timestamp < ?
+            GROUP BY 1
+        """
         
         daily = await self.fetch_all(daily_sql, (
             iso_now, guild_id, moderator_id, moderator_id,
+            history_start.isoformat(timespec="milliseconds"), iso_now,
+        ))
+
+        daily_unique = await self.fetch_all(daily_unique_sql, (
+            iso_now, iso_now, guild_id, moderator_id, moderator_id,
             history_start.isoformat(timespec="milliseconds"), iso_now,
         ))
 
@@ -1327,6 +1356,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             "periods": periods,
             "windows": windows,
             "daily": daily,
+            "daily_unique": daily_unique,
             "moderators": moderators,
             "targets": targets,
             "overall": dict(overall),
@@ -2656,10 +2686,17 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     # ----------------------------------------------------------------------- #
 
     async def add_staff_quota(
-        self, guild_id: int, role_id: int, min_msg: int, min_ms: int, check_by: str
+        self, 
+        guild_id: int, 
+        role_id: int, 
+        min_msg: int, 
+        min_ms: int, 
+        check_by: Literal["1d", "7d", "30d"] | None
     ) -> StaffQuota:
         if check_by not in ("1d", "7d", "30d", None):
             raise LilyError("Invalid parameter type passed (check_by)")
+
+        await self.configure_role(guild_id, role_id=role_id, overwrite=False)
 
         quota_id = await self.execute(
             """

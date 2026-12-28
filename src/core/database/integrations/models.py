@@ -664,7 +664,6 @@ class StaffCounts:
 @dataclass(frozen=True, slots=True)
 class StaffProfile:
     staff: Staff
-    timezone: Optional[str] = None
     role_ids: list[int] = field(default_factory=list, hash=False)
     strikes_count: int = 0
 
@@ -680,7 +679,6 @@ class StaffProfile:
 
         return cls(
             staff=Staff.from_row(row, guild, afk),
-            timezone=row["timezone"],
             role_ids=[
                 int(role_id)
                 for role_id in raw_roles.split(",")
@@ -691,6 +689,10 @@ class StaffProfile:
                 if "strikes_count" in keys else 0
             ),
         )
+
+    @property
+    def timezone(self):
+        return self.staff.member.user.timezone
 
 @dataclass(frozen=True, slots=True)
 class RoleStaffGroup:
