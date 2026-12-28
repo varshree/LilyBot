@@ -1,8 +1,8 @@
 from typing import Optional
 from discord import app_commands
-import discord
 from discord.ext import commands, tasks
-from collections import defaultdict
+from cachetools import TTLCache
+
 
 from src.core.database.integrations.bot_globals import BotGlobalsDatabaseAccess
 from src.core.database.integrations.archive import ArchiveAccess
@@ -19,6 +19,7 @@ from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 import re
 import logging
 import time
+import discord
 
 logger = logging.getLogger("lily")
 
@@ -36,6 +37,11 @@ class Lily(commands.Bot):
         self.adb: Optional[ArchiveAccess] = None
         self.scheduler: Optional[AsyncIOScheduler] = None
         self.logging_controller: Optional[LilyLoggingController] = None
+
+        self.member_cache: TTLCache[tuple[int, int], discord.Member] = TTLCache(
+            maxsize=10_000,
+            ttl=60,
+        )
 
         self.img = {
             'border' : 'https://cdn.discordapp.com/attachments/1438505067341680690/1438507704275570869/Border.png?ex=69172232&is=6915d0b2&hm=6fc4724fb6fb44c83c8fb82425f287c19c762d161ff882420f69abaaf725ad3a&',
@@ -93,6 +99,27 @@ class Lily(commands.Bot):
             owner_ids={1488556914605428988}
         )
 
+    async def get_member(
+        self,
+        guild: discord.Guild,
+        member_id: int,
+    ) -> discord.Member:
+
+        key = (guild.id, member_id)
+
+        if member := self.member_cache.get(key):
+            return member
+
+        member = guild.get_member(member_id)
+
+        if member is None:
+            try:
+                member = await guild.fetch_member(member_id)
+            except discord.NotFound:
+                raise
+
+        self.member_cache[key] = member
+        return member
 
     async def event_payload(self, guild: discord.Guild) -> EventPayload:
         return EventPayload(bot=self, guild=guild)
@@ -115,6 +142,8 @@ class Lily(commands.Bot):
         self.scheduler.start()
         self.add_dynamic_items(AppealButton)
         self.add_dynamic_items(AppealHandleButton)
+
+        self.after_invoke(self.update_user_metadata)
 
 
         extensions = [
@@ -323,6 +352,9 @@ class Lily(commands.Bot):
             return await ctx.original_response()
 
         raise TypeError(f"Unsupported context type: {type(ctx)!r}")
+
+    async def update_user_metadata(self, ctx: commands.Context) -> None:
+        ...
 
     @property
     def get_db(self) -> BotGlobalsDatabaseAccess:
