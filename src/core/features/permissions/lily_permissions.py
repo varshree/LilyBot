@@ -5,7 +5,7 @@ from discord import app_commands, Interaction
 from functools import wraps
 from ...database.integrations.bot_globals import BotGlobalsDatabaseAccess
 from src.core.utils.embeds.sLilyEmbed import simple_embed
-from typing import Optional, TYPE_CHECKING, Set, cast, Final, Collection, Literal
+from typing import Optional, TYPE_CHECKING, Set, cast, Final, Collection, Literal, List
 
 if TYPE_CHECKING:
     from lily import Lily
@@ -279,6 +279,49 @@ def has_app_permission(
         command_name,
         role_ids,
     )
+
+def has_permission_non_context(
+    bot: "Lily",
+    member: discord.Member,
+    guild: discord.Guild,
+    command_name: str | List[str],
+    restrict: bool = False,
+    permissions: Collection[str] = frozenset(),
+    match: Literal["any", "all"] = "all",
+) -> bool:
+    if member.id in super_users:
+        return True
+
+    if restrict:
+        return False
+
+    if member.id == guild.owner_id:
+        return True
+
+    if member.guild_permissions.administrator:
+        return True
+
+    if permissions:
+        guild_perms = member.guild_permissions
+        results = [getattr(guild_perms, name) for name in permissions]
+
+        if all(results) if match == "all" else any(results):
+            return True
+
+    db: Optional[BotGlobalsDatabaseAccess] = bot.db
+
+    if db is None:
+        return False
+
+    role_ids = [role.id for role in member.roles]
+    command_names = [command_name] if isinstance(command_name, str) else command_name
+
+    results = [
+        db.has_permission(guild.id, name, role_ids)
+        for name in command_names
+    ]
+
+    return all(results) if match == "all" else any(results)
 
 
 def view_permission(command_name: str):
