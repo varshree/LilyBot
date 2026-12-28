@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRightIcon } from "@phosphor-icons/react";
 import type { FeatureCardProps } from "./FeatureCard.types";
 import { cn } from "@/lib/utils";
 import MangaGallery from "../gallery/ImageGallery";
@@ -62,7 +62,7 @@ export function FeatureCard({
             className="ml-2 inline-flex items-center gap-2 font-(family-name:--font-hand) font-normal text-[1.25rem] text-(--color-text-primary) no-underline hover:text-(--color-primary) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--color-primary)"
           >
             {documentationLabel}
-            <ArrowRight size={18} aria-hidden="true" />
+            <ArrowRightIcon size={18} aria-hidden="true" />
           </Link>
         )}
       </div>

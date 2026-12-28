@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
-import { FaDiscord } from "react-icons/fa6";
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import {
+  ListIcon,
+  SignOutIcon,
+  SquaresFourIcon,
+  XIcon,
+  DiscordLogoIcon,
+} from "@phosphor-icons/react";
 import Button from "../button/Button";
 import { LOGIN_URL, useAuth } from "../../hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -9,6 +15,9 @@ import { cn } from "@/lib/utils";
 import { NAV_LINKS } from "../../configs/navbar";
 
 const DASHBOARD_PATH = "/dashboard";
+
+const AVATAR_CLASS =
+  "absolute -left-11 z-10 flex size-[76px] shrink-0 cursor-pointer items-center justify-center rounded-full p-[5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)";
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,24 +42,34 @@ export default function Navbar() {
 
   const authButton =
     user === undefined ? null : user ? (
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          href={DASHBOARD_PATH}
-          icon={<LayoutDashboard size={16} />}
-        >
-          Dashboard
-        </Button>
-
-        <Button size="sm" onClick={logout} icon={<LogOut size={16} />}>
-          Logout
-        </Button>
-      </div>
+      <Button size="sm" href={DASHBOARD_PATH} icon={<ListIcon size={16} />}>
+        Dashboard
+      </Button>
     ) : (
-      <Button size="sm" href={LOGIN_URL} icon={<FaDiscord />}>
+      <Button size="sm" href={LOGIN_URL} icon={<DiscordLogoIcon />}>
         Login
       </Button>
     );
+
+  const avatar = (
+    <>
+      <img
+        src={user?.avatar_url ?? "/assets/Kaede.webp"}
+        alt=""
+        width={66}
+        height={66}
+        className="size-full rounded-full object-cover"
+      />
+
+      {user?.avatar_decoration && (
+        <img
+          src={user.avatar_decoration.asset}
+          alt=""
+          className="pointer-events-none absolute top-1/2 left-1/2 size-[79px] max-w-none -translate-x-1/2 -translate-y-1/2"
+        />
+      )}
+    </>
+  );
 
   return (
     <nav
@@ -71,28 +90,44 @@ export default function Navbar() {
         </div>
 
         <div className="relative flex min-w-0 items-center justify-self-start">
-          <Link
-            to="/"
-            className="absolute -left-11 z-10 flex size-[76px] shrink-0 items-center justify-center rounded-full p-[5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
-            onClick={closeMenu}
-            aria-label="Home"
-          >
-            <img
-              src={user?.avatar_url ?? "/assets/Kaede.webp"}
-              alt=""
-              width={66}
-              height={66}
-              className="size-full rounded-full object-cover"
-            />
+          {user ? (
+            <BaseMenu.Root>
+              <BaseMenu.Trigger
+                className={AVATAR_CLASS}
+                aria-label="Account menu"
+                onClick={closeMenu}
+              >
+                {avatar}
+              </BaseMenu.Trigger>
 
-            {user?.avatar_decoration && (
-              <img
-                src={user.avatar_decoration.asset}
-                alt=""
-                className="pointer-events-none absolute top-1/2 left-1/2 size-[79px] max-w-none -translate-x-1/2 -translate-y-1/2"
-              />
-            )}
-          </Link>
+              <BaseMenu.Portal>
+                <BaseMenu.Positioner
+                  align="start"
+                  sideOffset={6}
+                  className="z-[1001] outline-none"
+                >
+                  <BaseMenu.Popup className="min-w-40 rounded-xl border border-(--color-border) bg-(--color-surface) p-1 text-(--color-text-primary) shadow-[0_8px_24px_rgb(0_0_0/0.2)] outline-none">
+                    <BaseMenu.Item
+                      onClick={logout}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[0.95rem] outline-none data-highlighted:bg-(--btn-secondary-bg)"
+                    >
+                      <SignOutIcon className="size-4" aria-hidden />
+                      Logout
+                    </BaseMenu.Item>
+                  </BaseMenu.Popup>
+                </BaseMenu.Positioner>
+              </BaseMenu.Portal>
+            </BaseMenu.Root>
+          ) : (
+            <Link
+              to="/"
+              className={AVATAR_CLASS}
+              onClick={closeMenu}
+              aria-label="Home"
+            >
+              {avatar}
+            </Link>
+          )}
 
           <Link
             to="/"
@@ -126,9 +161,8 @@ export default function Navbar() {
               to={href}
               className={cn(
                 "rounded-full px-3.5 py-2 font-(family-name:--font-hand) font-normal text-[1.25rem] text-[color-mix(in_srgb,var(--color-text-primary)_65%,transparent)] no-underline transition-colors duration-200 motion-reduce:transition-none max-[761px]:rounded-[10px] max-[761px]:py-3",
-                isActive(href) &&
-                  "bg-[color-mix(in_srgb,var(--color-text-primary)_7%,transparent)] text-(--color-text-primary)",
-                "hover:bg-[color-mix(in_srgb,var(--color-primary)_12%,transparent)] hover:text-(--color-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)",
+                isActive(href) && "text-(--color-text-primary)",
+                "hover:text-(--color-text-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)",
               )}
               aria-current={isActive(href) ? "page" : undefined}
               onClick={closeMenu}
@@ -156,7 +190,7 @@ export default function Navbar() {
             aria-expanded={isOpen}
             aria-controls="primary-navigation"
           >
-            {isOpen ? <X size={22} /> : <Menu size={22} />}
+            {isOpen ? <XIcon size={22} /> : <SquaresFourIcon size={22} />}
           </button>
         </div>
       </div>

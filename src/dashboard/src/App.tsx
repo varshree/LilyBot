@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Routes, Route } from "react-router";
 
 import MainLayout from "./Layout";
-import Home from "./pages/Home";
+import Home from "./pages/public/Home/Home";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PageSkeleton() {
@@ -84,18 +84,28 @@ function DashboardShellSkeleton() {
   );
 }
 
-const Commands = lazy(() => import("./pages/Commands"));
-const Modules = lazy(() => import("./pages/Modules"));
-const Policies = lazy(() => import("./pages/Policy"));
-const DashboardLayout = lazy(() => import("./pages/Dashboard"));
-const Overview = lazy(() => import("./pages/Overview"));
-const CasesPage = lazy(() => import("./pages/Cases"));
-const TicketsPage = lazy(() => import("./pages/Tickets"));
-const TicketDetailPage = lazy(() => import("./pages/TicketDetail"));
-const CaseOverview = lazy(() => import("./pages/CaseOverview"));
-const StaffOverview = lazy(() => import("./pages/StaffOverview"));
-const StaffRanks = lazy(() => import("./pages/StaffRanks"));
-const RankHistory = lazy(() => import("./pages/RankHistory"));
+const Commands = lazy(() => import("./pages/public/Commands/Commands"));
+const Modules = lazy(() => import("./pages/public/Modules/Modules"));
+const Policies = lazy(() => import("./pages/public/Policies/Policy"));
+const DashboardLayout = lazy(() => import("./pages/dashboard/Dashboard"));
+const Overview = lazy(() => import("./pages/dashboard/overview/Overview"));
+const CasesPage = lazy(() => import("./pages/dashboard/moderation/Cases"));
+const TicketsPage = lazy(() => import("./pages/dashboard/tickets/Tickets"));
+const TicketDetailPage = lazy(
+  () => import("./pages/dashboard/tickets/TicketDetail"),
+);
+const CaseOverview = lazy(
+  () => import("./pages/dashboard/moderation/CaseOverview"),
+);
+const StaffOverview = lazy(
+  () => import("./pages/dashboard/staff/StaffOverview"),
+);
+const StaffRanks = lazy(() => import("./pages/dashboard/staff/StaffRanks"));
+const RankHistory = lazy(() => import("./pages/dashboard/staff/RankHistory"));
+const Quotas = lazy(() => import("./pages/dashboard/staff/Quotas"));
+const GuildCases = lazy(
+  () => import("./pages/dashboard/moderation/GuildCases"),
+);
 
 const load = (key: string, page: ReactNode, fallback = <PageSkeleton />) => (
   <Suspense key={key} fallback={fallback}>
@@ -152,6 +162,8 @@ export default function App() {
         <Route path="guilds/:guildId">
           <Route index element={<WIP title="Server Overview" />} />
 
+          <Route path="cases" element={load("guild_cases", <GuildCases />)} />
+
           <Route
             path="moderation"
             element={load("moderation", <CaseOverview />)}
@@ -165,6 +177,7 @@ export default function App() {
               path="ranks/history"
               element={load("rank_history", <RankHistory />, <TableSkeleton />)}
             />
+            <Route path="quota" element={load("quotas", <Quotas />)} />
           </Route>
 
           <Route path="*" element={<WIP title="Coming soon" />} />

@@ -2,41 +2,11 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HttpError, apiGet } from "@/lib/api";
 import { LOGIN_URL } from "./useAuth";
-
-export type StaffEntry = {
-  staff: {
-    member: {
-      user: {
-        id: string;
-        username: string | null;
-        global_name: string | null;
-        avatar_url: string | null;
-        timezone: string | null;
-      };
-      prefix: string | null;
-    };
-    joined_on: string | null;
-    on_loa: boolean;
-    retired: boolean;
-    responsibility: string | null;
-    avatar_url: string | null;
-  };
-  timezone: string | null;
-  strikes_count: number;
-};
-
-export type StaffGroup = {
-  role_id: string;
-  role_name: string | null;
-  role_icon_url: string | null;
-  priority: number;
-  staff: StaffEntry[];
-};
-
-export type StaffOverviewData = {
-  counts: { staff: { total: number; loa: number; active: number } };
-  roles: StaffGroup[];
-};
+import type {
+  StaffOverviewData,
+  StaffProfileData,
+  StaffQuotaData,
+} from "./types";
 
 export function useStaffOverview(guildId: string | undefined) {
   const query = useQuery({
@@ -52,4 +22,25 @@ export function useStaffOverview(guildId: string | undefined) {
     if (unauthorized) window.location.assign(LOGIN_URL);
   }, [unauthorized]);
   return query;
+}
+
+export function useStaffMember(guildId: string, userId: string) {
+  return useQuery({
+    queryKey: ["staff-member", guildId, userId],
+    queryFn: ({ signal }) =>
+      apiGet<StaffProfileData>(`/guild/${guildId}/staff/${userId}`, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function useStaffQuota(guildId: string, userId: string) {
+  return useQuery({
+    queryKey: ["staff-quota", guildId, userId],
+    queryFn: ({ signal }) =>
+      apiGet<StaffQuotaData>(
+        `/guild/${guildId}/staff/${userId}/quota?history_limit=10`,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
 }

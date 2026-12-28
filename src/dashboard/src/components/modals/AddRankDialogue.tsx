@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { CheckIcon, PlusIcon } from "@phosphor-icons/react";
 import Button from "@/components/button/Button";
 import {
   Dialog,
@@ -9,7 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useGuildRoles, type GuildRole } from "@/hooks/useGuildRoles";
+import { useGuildRoles } from "@/hooks/useGuildRoles";
+import type { GuildRole } from "@/hooks/types";
 
 export default function AddRankDialog({
   guildId,
@@ -48,7 +49,7 @@ export default function AddRankDialog({
       <Button
         variant="secondary"
         size="sm"
-        icon={<Plus />}
+        icon={<PlusIcon />}
         disabled={disabled}
         onClick={show}
       >
@@ -87,7 +88,7 @@ export default function AddRankDialog({
                     <span className="w-6 text-center">{role.icon}</span>
                   )}
                   <span className="min-w-0 flex-1 truncate">{role.name}</span>
-                  {picked.includes(role.id) && <Check className="size-4" />}
+                  {picked.includes(role.id) && <CheckIcon className="size-4" />}
                 </button>
               ))
             ) : (

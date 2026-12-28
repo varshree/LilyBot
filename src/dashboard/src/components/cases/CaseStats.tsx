@@ -1,17 +1,17 @@
-import { ChevronDown, Gavel } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Card } from "@/components/ui/card";
+import { ChartBarIcon, GavelIcon } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { useCaseStats } from "@/hooks/useCaseStats";
 import { CASE_TYPES } from "./caseTypes";
 
 export function CaseStats() {
   const { data, error } = useCaseStats();
-  const [open, setOpen] = useState(false);
 
   function tile(
     key: string | null,
@@ -22,19 +22,19 @@ export function CaseStats() {
     return (
       <div
         key={key ?? "all"}
-        className="flex min-w-0 flex-col items-center gap-1 rounded-lg border border-(--color-border) p-1.5 text-center sm:flex-row sm:gap-3 sm:border-0 sm:bg-(--color-surface) sm:p-3 sm:text-left"
+        className="flex min-w-0 items-center gap-3 rounded-xl border border-(--color-border) p-3"
       >
         <span
-          className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 ${tone}`}
+          className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}
         >
           {icon}
         </span>
 
         <span className="min-w-0">
-          <span className="block text-base leading-tight font-bold sm:text-xl tabular-nums">
+          <span className="block text-xl leading-tight font-bold tabular-nums">
             {data ? (key ? (data.by_type[key] ?? 0) : data.total) : "–"}
           </span>
-          <span className="block text-[0.625rem] leading-tight text-(--color-text-secondary) sm:text-xs">
+          <span className="block text-xs leading-tight text-(--color-text-secondary)">
             {label}
           </span>
         </span>
@@ -42,45 +42,40 @@ export function CaseStats() {
     );
   }
 
-  const tiles = (
-    <div className="grid grid-cols-4 gap-1.5 sm:gap-2 2xl:grid-cols-8">
-      {tile(
-        null,
-        "All cases",
-        <Gavel className="size-5" aria-hidden />,
-        "bg-(--color-accent-light) text-(--color-primary)",
-      )}
-
-      {Object.entries(CASE_TYPES).map(([key, { label, icon: Icon, tone }]) =>
-        tile(key, label, <Icon className="size-5" aria-hidden />, tone),
-      )}
-    </div>
-  );
-
   return (
-    <Card
-      aria-label="Case stats"
-      className="shrink-0 gap-2 border-(--color-border) p-3 shadow-none max-sm:p-2 sm:border-0 sm:bg-transparent sm:p-0 sm:ring-0"
-    >
-      <Collapsible open={open} onOpenChange={setOpen} className="sm:hidden">
-        <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-2 p-1 text-sm font-semibold">
-          <span>Case stats</span>
-          <ChevronDown
-            className="size-4 transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
-            aria-hidden
-          />
-        </CollapsibleTrigger>
+    <Dialog>
+      <DialogTrigger
+        aria-label="Case stats"
+        className="grid size-10 shrink-0 cursor-pointer place-items-center self-start rounded-xl border border-(--color-border) bg-(--color-surface) text-(--color-primary) transition-colors hover:bg-(--btn-secondary-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--btn-primary-bg)"
+      >
+        <ChartBarIcon className="size-4" aria-hidden />
+      </DialogTrigger>
 
-        <CollapsibleContent className="pt-2">{tiles}</CollapsibleContent>
-      </Collapsible>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto bg-(--color-surface) sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Case stats</DialogTitle>
+        </DialogHeader>
 
-      <div className="hidden sm:block">{tiles}</div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {tile(
+            null,
+            "All cases",
+            <GavelIcon className="size-5" aria-hidden />,
+            "bg-(--color-accent-light) text-(--color-primary)",
+          )}
 
-      {error && (
-        <p role="alert" className="px-2 text-sm">
-          Stats couldn't be loaded.
-        </p>
-      )}
-    </Card>
+          {Object.entries(CASE_TYPES).map(
+            ([key, { label, icon: Icon, tone }]) =>
+              tile(key, label, <Icon className="size-5" aria-hidden />, tone),
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="text-sm">
+            Stats couldn't be loaded.
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

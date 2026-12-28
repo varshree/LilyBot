@@ -1,5 +1,5 @@
 import Button from "../button/Button";
-import { FaDiscord, FaGithub } from "react-icons/fa6";
+import { DiscordLogoIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import { INVITE_URL } from "../../configs/data";
 
 export default function Actor() {
@@ -25,16 +25,20 @@ export default function Actor() {
           configured, and completely open source.
         </p>
         <div className="mt-2 flex flex-wrap gap-3 max-[769px]:mt-1 max-[769px]:w-[58%] max-[769px]:flex-col max-[769px]:[&>*>*]:h-[38px]! max-[769px]:[&>*>*]:w-[80%]! max-[769px]:[&>*>*]:justify-center max-[769px]:[&>*>*]:text-[0.95rem]!">
-          <div className="max-[769px]:translate-x-[25px]">
-            <Button variant="primary" icon={<FaDiscord />} href={INVITE_URL}>
+          <div className="max-[769px]:translate-x-[13px]">
+            <Button
+              variant="primary"
+              icon={<DiscordLogoIcon />}
+              href={INVITE_URL}
+            >
               Add to Discord
             </Button>
           </div>
-          <div className="max-[769px]:translate-x-[43px]">
+          <div className="max-[769px]:translate-x-[32px]">
             <Button
               variant="secondary"
               href="https://github.com/varshree/LilyBot"
-              icon={<FaGithub />}
+              icon={<GithubLogoIcon />}
             >
               Source Code
             </Button>

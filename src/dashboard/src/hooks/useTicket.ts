@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
-import type { Ticket } from "@/hooks/useTickets";
+import type { Ticket } from "./types";
 
 export function useTicket(id: string) {
   const { data, isPending, isError } = useQuery({

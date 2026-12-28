@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Button as BaseButton } from "@base-ui/react/button";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +80,7 @@ export default function MangaGallery({
           disabled={single}
           aria-label="Previous image"
         >
-          <ChevronLeft size={20} aria-hidden="true" />
+          <CaretLeftIcon size={20} aria-hidden="true" />
         </BaseButton>
 
         <p className="min-w-0 flex-1 text-center font-medium text-(--color-text-primary)">
@@ -96,7 +96,7 @@ export default function MangaGallery({
           disabled={single}
           aria-label="Next image"
         >
-          <ChevronRight size={20} aria-hidden="true" />
+          <CaretRightIcon size={20} aria-hidden="true" />
         </BaseButton>
       </div>
     </section>

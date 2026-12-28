@@ -18,12 +18,14 @@ export default function CasesPage() {
   const { data: overview } = useOverview();
   const listRef = useRef<HTMLDivElement>(null);
 
-  function update(key: string, value: string | null) {
+  function update(changes: Record<string, string | null>) {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (value) next.set(key, value);
-      else next.delete(key);
-      if (key !== "page") next.delete("page");
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      if (!("page" in changes)) next.delete("page");
       return next;
     });
   }
@@ -35,41 +37,52 @@ export default function CasesPage() {
   const pagination = data?.pagination;
 
   return (
-    <main className="flex h-[calc(100svh-5rem)] min-h-[32rem] w-full flex-col gap-3 p-4 sm:gap-4 sm:p-6 lg:h-[calc(100svh-6rem)]">
-      <header className="shrink-0">
-        <h1 className="text-2xl font-bold">Your cases</h1>
-        {pagination && (
-          <p className="text-sm text-(--color-text-secondary)">
-            {pagination.total_count}{" "}
-            {pagination.total_count === 1 ? "case" : "cases"}
-          </p>
-        )}
+    <main className="flex min-w-0 h-[calc(100svh-5rem)] min-h-[32rem] w-full flex-col gap-3 p-4 sm:gap-4 sm:p-6 lg:h-[calc(100svh-6rem)]">
+      <header className="flex shrink-0 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">Your cases</h1>
+          {pagination && (
+            <p className="text-sm text-(--color-text-secondary)">
+              {pagination.total_count}{" "}
+              {pagination.total_count === 1 ? "case" : "cases"}
+            </p>
+          )}
+        </div>
+
+        <CaseStats />
       </header>
 
-      <CaseStats />
-
-      <CaseFilters
-        servers={overview?.servers ?? []}
-        guildId={guildId}
-        caseType={caseType}
-        onChange={update}
-      />
-
-      {/* The only part that scrolls */}
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-px"
+        className="min-h-0 flex-1 overflow-auto overscroll-contain p-px"
       >
-        {loading && (
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton
-                key={i}
-                className="h-28 w-full bg-(--color-accent-light)"
-              />
+        <div className="min-w-3xl">
+          <CaseFilters
+            servers={overview?.servers ?? []}
+            guildId={guildId}
+            caseType={caseType}
+            onChange={update}
+          />
+
+          {loading && (
+            <div className="space-y-3 pt-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton
+                  key={i}
+                  className="h-14 w-full bg-(--color-accent-light)"
+                />
+              ))}
+            </div>
+          )}
+
+          <ul>
+            {data?.cases.map((item) => (
+              <li key={item.id} className="border-b border-(--color-border)">
+                <CaseCard item={item} />
+              </li>
             ))}
-          </div>
-        )}
+          </ul>
+        </div>
 
         {error && (
           <div role="alert" className="space-y-3 py-8 text-center">
@@ -87,14 +100,6 @@ export default function CasesPage() {
               : "You have no cases."}
           </p>
         )}
-
-        <ul className="space-y-3">
-          {data?.cases.map((item) => (
-            <li key={item.id}>
-              <CaseCard item={item} />
-            </li>
-          ))}
-        </ul>
       </div>
 
       {pagination && (pagination.has_prev || pagination.has_next) && (
@@ -105,7 +110,7 @@ export default function CasesPage() {
           <Button
             variant="outline"
             disabled={!pagination.has_prev}
-            onClick={() => update("page", String(page - 1))}
+            onClick={() => update({ page: String(page - 1) })}
           >
             Previous
           </Button>
@@ -115,7 +120,7 @@ export default function CasesPage() {
           <Button
             variant="outline"
             disabled={!pagination.has_next}
-            onClick={() => update("page", String(page + 1))}
+            onClick={() => update({ page: String(page + 1) })}
           >
             Next
           </Button>

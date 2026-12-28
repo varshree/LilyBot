@@ -1,21 +1,21 @@
 import {
-  ClipboardList,
-  Coins,
-  LifeBuoy,
-  Shield,
-  Target,
-  TrendingUp,
-  Users,
-  Wrench,
-  type LucideIcon,
-} from "lucide-react";
+  ClipboardTextIcon,
+  CoinsIcon,
+  LifebuoyIcon,
+  ShieldIcon,
+  TargetIcon,
+  TrendUpIcon,
+  UsersIcon,
+  WrenchIcon,
+  type Icon,
+} from "@phosphor-icons/react";
 
 export const HEADING = "Lily’s toolkit";
 export const SUBHEADING = "Everything the bot can take off your hands,";
 
 export interface Module {
   name: string;
-  icon: LucideIcon;
+  icon: Icon;
   color: string;
   description: string;
 }
@@ -23,53 +23,53 @@ export interface Module {
 export const MODULES: Module[] = [
   {
     name: "Moderation",
-    icon: Shield,
+    icon: ShieldIcon,
     color: "#c2621a",
     description: "Warn, mute, ban and quarantine, with every case on record.",
   },
   {
     name: "Ticketing System",
-    icon: LifeBuoy,
+    icon: LifebuoyIcon,
     color: "#2f6fb0",
     description:
       "Organized and modular support tickets, with transcripts when tickets close.",
   },
   {
     name: "Staff Management",
-    icon: Users,
+    icon: UsersIcon,
     color: "#b8406a",
     description:
       "Staff Ranks, profiles, infractions and leave requests in one place.",
   },
   {
     name: "Staff Quotas",
-    icon: Target,
+    icon: TargetIcon,
     color: "#6a55c2",
     description:
       "Set role-based targets and track daily, weekly, and monthly progress.",
   },
   {
     name: "Applications",
-    icon: ClipboardList,
+    icon: ClipboardTextIcon,
     color: "#1f8580",
     description:
       "Create application forms and manage all submissions in one organized place on your server.",
   },
   {
     name: "Leveling",
-    icon: TrendingUp,
+    icon: TrendUpIcon,
     color: "#35804a",
     description: "Activity turns into levels, rank cards and rewards.",
   },
   {
     name: "Economy",
-    icon: Coins,
+    icon: CoinsIcon,
     color: "#a87b0c",
     description: "A server currency your members can earn and spend.",
   },
   {
     name: "Utilities",
-    icon: Wrench,
+    icon: WrenchIcon,
     color: "#76608a",
     description: "Server settings, roles and everyday helper commands.",
   },

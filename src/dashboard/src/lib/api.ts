@@ -52,3 +52,17 @@ export async function apiPost<T = void>(
   if (res.status === 204) return undefined as T;
   return res.json();
 }
+
+async function apiSend(method: string, path: string, body?: unknown) {
+  const res = await fetch(`${API_URL}${path}`, {
+    method,
+    credentials: "include",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new HttpError(res.status);
+  return res.json();
+}
+export const apiPatch = (path: string, body: unknown) =>
+  apiSend("PATCH", path, body);
+export const apiDelete = (path: string) => apiSend("DELETE", path);

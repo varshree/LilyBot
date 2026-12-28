@@ -1,27 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, HttpError, apiGet } from "@/lib/api";
+import { type User } from "./types/authUser";
 
 export const LOGIN_URL = `${API_URL}/auth/discord/login`;
-
-export type User = {
-  id: string;
-  username: string;
-  global_name: string | null;
-  discriminator: string;
-
-  avatar_url: string;
-  banner_url: string | null;
-  accent_color: number | null;
-
-  avatar_decoration: { asset: string } | null;
-  collectibles: {
-    nameplate: { asset: string } | null;
-  } | null;
-
-  bot: boolean;
-  system: boolean;
-  premium_type: number;
-};
 
 export function useAuth() {
   const queryClient = useQueryClient();

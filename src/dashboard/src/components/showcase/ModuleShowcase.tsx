@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRightIcon } from "@phosphor-icons/react";
 import Button from "../button/Button";
 import { HEADING, MODULES, SUBHEADING } from "../../configs/modules.data";
 
@@ -40,7 +40,7 @@ export default function ModuleShowcase() {
       </ul>
 
       <Button variant="secondary" href="/commands">
-        See all commands <ArrowRight size={18} aria-hidden="true" />
+        See all commands <ArrowRightIcon size={18} aria-hidden="true" />
       </Button>
     </section>
   );

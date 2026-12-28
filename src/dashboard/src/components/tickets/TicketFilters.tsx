@@ -1,22 +1,16 @@
-import { Server, Shapes, Ticket } from "lucide-react";
-import type { ReactNode } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { HardDrivesIcon, ShapesIcon, TicketIcon } from "@phosphor-icons/react";
+import { FilterColumn, FilterOptions } from "@/components/ColumnFilter";
+
+export const TICKET_COLUMNS =
+  "grid grid-cols-[14rem_11rem_minmax(0,1fr)_8rem_2.25rem] items-center gap-x-3 px-3 text-sm";
 
 type Props = {
   servers: { id: string; name: string; icon_url: string | null }[];
   guildId: string | null;
   ticketType: string | null;
   ticketTypes: string[];
-  onChange: (key: "guild" | "type", value: string | null) => void;
+  onChange: (changes: Record<string, string | null>) => void;
 };
-
-type Option = { value: string; label: string; icon: ReactNode };
 
 export function TicketFilters({
   servers,
@@ -25,82 +19,71 @@ export function TicketFilters({
   ticketTypes,
   onChange,
 }: Props) {
-  const serverIcon = <Server className="size-4" aria-hidden />;
+  const serverIcon = <HardDrivesIcon className="size-4 shrink-0" aria-hidden />;
 
-  const filters: {
-    key: "guild" | "type";
-    name: string;
-    value: string | null;
-    options: Option[];
-  }[] = [
+  const serverOptions = [
+    { value: null, label: "All servers", icon: serverIcon },
+    ...servers.map((s) => ({
+      value: s.id,
+      label: s.name,
+      icon: s.icon_url ? (
+        <img src={s.icon_url} alt="" className="size-4 shrink-0 rounded-full" />
+      ) : (
+        serverIcon
+      ),
+    })),
+  ];
+
+  const typeOptions = [
     {
-      key: "guild",
-      name: "Server",
-      value: guildId,
-      options: [
-        { value: "all", label: "All servers", icon: serverIcon },
-        ...servers.map((s) => ({
-          value: s.id,
-          label: s.name,
-          icon: s.icon_url ? (
-            <img src={s.icon_url} alt="" className="size-4 rounded-full" />
-          ) : (
-            serverIcon
-          ),
-        })),
-      ],
+      value: null,
+      label: "All types",
+      icon: <ShapesIcon className="size-4 shrink-0" aria-hidden />,
     },
-    {
-      key: "type",
-      name: "Ticket type",
-      value: ticketType,
-      options: [
-        {
-          value: "all",
-          label: "All types",
-          icon: <Shapes className="size-4" aria-hidden />,
-        },
-        ...ticketTypes.map((type) => ({
-          value: type,
-          label: type,
-          icon: <Ticket className="size-4" aria-hidden />,
-        })),
-      ],
-    },
+    ...ticketTypes.map((type) => ({
+      value: type,
+      label: type,
+      icon: <TicketIcon className="size-4 shrink-0" aria-hidden />,
+    })),
   ];
 
   return (
-    <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-[14rem_14rem]">
-      {filters.map((f) => {
-        const selected = f.options.find((o) => o.value === (f.value ?? "all"));
+    <div
+      className={`${TICKET_COLUMNS} sticky top-0 z-10 h-11 border-y border-(--color-border) bg-(--color-bg) font-medium text-(--color-text-secondary)`}
+    >
+      <FilterColumn
+        label="Server"
+        active={
+          guildId && (servers.find((s) => s.id === guildId)?.name ?? guildId)
+        }
+      >
+        {(close) => (
+          <FilterOptions
+            options={serverOptions}
+            value={guildId}
+            onSelect={(guild) => {
+              if (guild !== guildId) onChange({ guild });
+              close();
+            }}
+          />
+        )}
+      </FilterColumn>
 
-        return (
-          <Select
-            key={f.key}
-            value={f.value ?? "all"}
-            items={f.options.map(({ value, label }) => ({ value, label }))}
-            onValueChange={(v) => onChange(f.key, v === "all" ? null : v)}
-          >
-            <SelectTrigger
-              aria-label={f.name}
-              className="w-full border-(--color-border)"
-            >
-              <span className="shrink-0 text-(--color-primary)">
-                {selected?.icon ?? f.options[0].icon}
-              </span>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {f.options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.icon}
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        );
-      })}
+      <FilterColumn label="Type" active={ticketType}>
+        {(close) => (
+          <FilterOptions
+            options={typeOptions}
+            value={ticketType}
+            onSelect={(type) => {
+              if (type !== ticketType) onChange({ type });
+              close();
+            }}
+          />
+        )}
+      </FilterColumn>
+
+      <span>Reason</span>
+      <span>Date</span>
     </div>
   );
 }

@@ -13,9 +13,10 @@ export type ButtonSize = "md" | "sm";
 
 const buttonVariants = cva(
   [
-    "group inline-flex cursor-pointer items-center justify-center gap-[0.65rem] whitespace-nowrap rounded-full border border-transparent",
-    "font-(family-name:--font-hand) font-normal no-underline",
-    "[transition:translate_.15s_ease,scale_.15s_ease,box-shadow_.2s_ease,background-color_.2s_ease]",
+    "group inline-flex cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full border",
+    "font-(family-name:--font-body) font-medium no-underline",
+    "[&>svg]:size-[1em] [&>svg]:opacity-60",
+    "[transition:translate_.15s_ease,scale_.15s_ease,box-shadow_.2s_ease,background-color_.2s_ease,filter_.2s_ease]",
     "not-disabled:hover:-translate-y-0.5",
     "not-disabled:active:translate-y-0 not-disabled:active:scale-[0.96] not-disabled:active:[transition-duration:.06s]",
     "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-(--btn-primary-bg)",
@@ -26,13 +27,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-(--btn-primary-bg) text-(--btn-primary-text) shadow-[0_4px_14px_var(--btn-primary-glow)] not-disabled:hover:bg-(--btn-primary-bg-hover) not-disabled:hover:shadow-[0_8px_20px_var(--btn-primary-glow)]",
+          "border-transparent bg-origin-border bg-linear-to-b from-[color-mix(in_srgb,var(--btn-primary-bg),white_12%)] to-[color-mix(in_srgb,var(--btn-primary-bg-hover),black_10%)] text-(--btn-primary-text) shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_4px_14px_var(--btn-primary-glow)] not-disabled:hover:brightness-108 not-disabled:hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_8px_20px_var(--btn-primary-glow)]",
         secondary:
-          "border-(--btn-secondary-border) bg-(--btn-secondary-bg) text-(--btn-secondary-text) not-disabled:hover:bg-(--btn-secondary-bg-hover)",
+          "border-(--color-border) bg-(--color-surface) text-(--color-text-primary) shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] not-disabled:hover:bg-(--btn-secondary-bg)",
       },
       size: {
-        md: "min-h-13 px-[1.6rem] text-[1.25rem] leading-none",
-        sm: "min-h-10 px-[1.15rem] text-[0.95rem] leading-none",
+        md: "min-h-11 px-8 text-[0.95rem] leading-none",
+        sm: "min-h-9 px-5 text-sm leading-none",
       },
     },
   },
@@ -73,9 +74,8 @@ export default function Button({
         <span
           aria-hidden="true"
           className={cn(
-            "inline-flex transition-[scale] duration-200 [&_svg]:size-[1em]",
+            "inline-flex text-[1.15em] transition-[scale] duration-200 [&_svg]:size-[1em]",
             "group-[:hover:not(:disabled)]:scale-[1.12] motion-reduce:scale-100! motion-reduce:transition-none",
-            size === "sm" ? "text-[1.1rem]" : "text-[1.3rem]",
           )}
         >
           {icon}

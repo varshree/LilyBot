@@ -18,30 +18,25 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  ChevronDown,
-  ChevronUp,
-  GripVertical,
-  Shield,
-  Trash2,
-} from "lucide-react";
+  DotsSixVerticalIcon,
+  ShieldCheckIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import AddRankDialog from "@/components/modals/AddRankDialogue";
 import { Badge } from "@/components/ui/badge";
 import Button from "@/components/button/Button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HttpError } from "@/lib/api";
-import {
-  useSaveStaffRanks,
-  useStaffRanks,
-  type StaffRank,
-} from "@/hooks/useStaffRanks";
-import type { GuildRole } from "@/hooks/useGuildRoles";
+import { useSaveStaffRanks, useStaffRanks } from "@/hooks/useStaffRanks";
+import type { StaffRank, GuildRole } from "@/hooks/types";
 
 const MUTED = "text-(--color-text-secondary)";
 const ICON_BUTTON = "size-9 min-h-9 px-0 [&_svg]:size-4";
 
 function RankIcon({ icon }: { icon: string | null }) {
-  if (!icon) return <Shield className="size-7 text-(--color-primary)" />;
+  if (!icon)
+    return <ShieldCheckIcon className="size-7 text-(--color-primary)" />;
   if (icon.startsWith("http"))
     return <img src={icon} alt="" className="size-8 rounded" />;
   return <span className="text-2xl">{icon}</span>;
@@ -53,7 +48,6 @@ function RankNode({
   total,
   disabled,
   added,
-  onMove,
   onRemove,
 }: {
   rank: StaffRank;
@@ -98,7 +92,7 @@ function RankNode({
           aria-label={`Drag ${rank.name}`}
           className={`flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing ${MUTED}`}
         >
-          <GripVertical className="size-5" />
+          <DotsSixVerticalIcon className="size-5" />
         </button>
         <span className="flex size-10 shrink-0 items-center justify-center">
           <RankIcon icon={rank.icon} />
@@ -109,28 +103,6 @@ function RankNode({
             Rank {index + 1}
           </Badge>
         </div>
-        <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-          <Button
-            variant="secondary"
-            size="sm"
-            className={ICON_BUTTON}
-            aria-label={`Move ${rank.name} up`}
-            disabled={disabled || index === 0}
-            onClick={() => onMove(index, index - 1)}
-          >
-            <ChevronUp />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            className={ICON_BUTTON}
-            aria-label={`Move ${rank.name} down`}
-            disabled={disabled || index === total - 1}
-            onClick={() => onMove(index, index + 1)}
-          >
-            <ChevronDown />
-          </Button>
-        </div>
         <Button
           variant="secondary"
           size="sm"
@@ -139,7 +111,7 @@ function RankNode({
           disabled={disabled}
           onClick={() => onRemove(rank.id)}
         >
-          <Trash2 className="text-destructive" />
+          <TrashIcon className="text-destructive" />
         </Button>
       </Card>
     </li>

@@ -1,25 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
-import type { CasesResponse } from "@/hooks/useCases";
-
-export type Ticket = {
-  id: string;
-  guild: { id: string; name: string; icon_url: string | null };
-  ticket_type: string;
-  reason: string | null;
-  timestamp: string | null;
-};
-
-export type TicketsResponse = {
-  tickets: Ticket[];
-  pagination: CasesResponse["pagination"];
-};
-
-export type TicketQuery = {
-  page: number;
-  guildId: string | null;
-  ticketType: string | null;
-};
+import type { TicketQuery, TicketsResponse } from "./types";
 
 export function useTickets({ page, guildId, ticketType }: TicketQuery) {
   const { data, isPending, isError, refetch } = useQuery({

@@ -1,33 +1,8 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { IconName } from "lucide-react/dynamic";
 import { HttpError, apiGet } from "@/lib/api";
 import { LOGIN_URL } from "./useAuth";
-
-export type NavLeaf = {
-  id: string;
-  label: string;
-  icon: IconName;
-  path: string;
-};
-
-export type NavItem = Omit<NavLeaf, "path"> & {
-  path: string | null;
-  children: NavLeaf[];
-};
-
-export type NavSection = {
-  title: string;
-  items: NavItem[];
-};
-
-export type Guild = {
-  id: string;
-  name: string;
-  icon_url: string | null;
-  banner: string | null;
-  member_count: number | null;
-};
+import type { Guild, NavSection } from "./types";
 
 export function useDashboard(guildId?: string) {
   const dashboard = useQuery({

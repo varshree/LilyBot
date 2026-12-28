@@ -1,7 +1,12 @@
-import { LifeBuoy, Shield, TrendingUp, Users } from "lucide-react";
-import Actor from "../components/actor/Actor";
-import { FeatureCard } from "../components/features/FeatureCard";
-import ModuleShowcase from "../components/showcase/ModuleShowcase";
+import {
+  LifebuoyIcon,
+  ShieldIcon,
+  TrendUpIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
+import Actor from "../../../components/actor/Actor";
+import { FeatureCard } from "../../../components/features/FeatureCard";
+import ModuleShowcase from "../../../components/showcase/ModuleShowcase";
 import styles from "./Home.module.css";
 
 export default function Home() {
@@ -27,7 +32,7 @@ export default function Home() {
         <main className={styles.page}>
           <FeatureCard
             tag="Moderation"
-            icon={<Shield size={18} aria-hidden="true" />}
+            icon={<ShieldIcon size={18} aria-hidden="true" />}
             title="Essential part of your server, simplified"
             description={[
               "Warn, mute, ban, quarantine, and manage users with ease.",
@@ -50,7 +55,7 @@ export default function Home() {
           <FeatureCard
             reverse
             tag="Staff management"
-            icon={<Users size={18} aria-hidden="true" />}
+            icon={<UsersIcon size={18} aria-hidden="true" />}
             title="Your whole team, on one page"
             description={[
               "Manage your staff team, ranks, infractions, and leave requests.",
@@ -73,7 +78,7 @@ export default function Home() {
           />
           <FeatureCard
             tag="Ticketing"
-            icon={<LifeBuoy size={18} aria-hidden="true" />}
+            icon={<LifebuoyIcon size={18} aria-hidden="true" />}
             title="Support that never gets lost in chat"
             description={[
               "Handle member support through an organized ticket system.",
@@ -89,7 +94,7 @@ export default function Home() {
           <FeatureCard
             reverse
             tag="Leveling and economy"
-            icon={<TrendingUp size={18} aria-hidden="true" />}
+            icon={<TrendUpIcon size={18} aria-hidden="true" />}
             title="Give members a reason to come back"
             description={[
               "Reward members for their activity with levels, progression, and rewards.",

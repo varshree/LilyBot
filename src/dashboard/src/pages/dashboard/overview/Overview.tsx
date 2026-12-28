@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
 import {
-  Activity,
-  Bell,
-  Server as ServerIcon,
-  Shield,
-  Users,
-  Plus,
-  Ticket,
-  ClipboardList,
-  ArrowUpRight,
-  TrendingUp,
-  type LucideIcon,
-} from "lucide-react";
+  ArrowUpRightIcon,
+  BellIcon,
+  ClipboardTextIcon,
+  HardDrivesIcon,
+  PlusIcon,
+  PulseIcon,
+  ShieldIcon,
+  TicketIcon,
+  TrendUpIcon,
+  UsersIcon,
+  type Icon,
+} from "@phosphor-icons/react";
 import Button from "@/components/button/Button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +23,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
-import { useOverview, type ActivityItem } from "@/hooks/useOverview";
+import { useOverview } from "@/hooks/useOverview";
+import type { ActivityItem } from "@/hooks/types";
 import { cn } from "@/lib/utils";
 import ProfileCard from "@/components/actor/ProfileCard";
 import { Link } from "react-router";
@@ -31,11 +32,11 @@ import { Link } from "react-router";
 const panel =
   "rounded-3xl border border-(--color-border) bg-(--color-surface) p-5 ring-0";
 
-const activityIcons: Record<ActivityItem["type"], LucideIcon> = {
-  case: Shield,
-  ticket: Ticket,
-  application: ClipboardList,
-  rank: TrendingUp,
+const activityIcons: Record<ActivityItem["type"], Icon> = {
+  case: ShieldIcon,
+  ticket: TicketIcon,
+  application: ClipboardTextIcon,
+  rank: TrendUpIcon,
 };
 
 const relativeTime = new Intl.RelativeTimeFormat(undefined, {
@@ -75,7 +76,6 @@ function Section({
   );
 }
 
-// Mobile only: a dock button that opens its content in a bottom sheet
 function FloatingPanel({
   title,
   icon: Icon,
@@ -84,7 +84,7 @@ function FloatingPanel({
   children,
 }: {
   title: string;
-  icon: LucideIcon;
+  icon: Icon;
   badge?: number;
   value?: string;
   children: ReactNode;
@@ -132,7 +132,7 @@ function FloatingPanel({
   );
 }
 
-function Empty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+function Empty({ icon: Icon, text }: { icon: Icon; text: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-(--color-text-secondary)">
       <Icon size={24} className="text-(--color-primary)" />
@@ -148,7 +148,10 @@ export default function Overview() {
   if (user === undefined) return <Skeleton className="m-4 h-96 rounded-3xl" />;
   if (user === null)
     return (
-      <Empty icon={Shield} text="Log in with Discord to see your overview." />
+      <Empty
+        icon={ShieldIcon}
+        text="Log in with Discord to see your overview."
+      />
     );
 
   const appeals = data?.stats.appeals_open;
@@ -158,7 +161,7 @@ export default function Overview() {
   const stats = [
     {
       label: "My Cases",
-      icon: Shield,
+      icon: ShieldIcon,
       value: data?.stats.cases,
       detail:
         appeals != null
@@ -168,14 +171,14 @@ export default function Overview() {
     },
     {
       label: "My Tickets",
-      icon: Ticket,
+      icon: TicketIcon,
       value: data?.stats.tickets_opened,
       detail: openTickets != null ? `${openTickets} open` : undefined,
       to: "/dashboard/tickets",
     },
     {
       label: "My Apps",
-      icon: ClipboardList,
+      icon: ClipboardTextIcon,
       value: data?.stats.applications_taken,
       detail: pending != null ? `${pending} pending` : undefined,
       to: "/dashboard/applications",
@@ -185,7 +188,7 @@ export default function Overview() {
   const notifications = !data ? (
     <Skeleton className="h-24" />
   ) : data.notifications.length === 0 ? (
-    <Empty icon={Bell} text="You’re all caught up." />
+    <Empty icon={BellIcon} text="You’re all caught up." />
   ) : (
     <ul className="divide-y divide-(--color-border)">
       {data.notifications.map((n) => (
@@ -221,7 +224,7 @@ export default function Overview() {
     <Skeleton className="h-24" />
   ) : data.activity.length === 0 ? (
     <Empty
-      icon={Activity}
+      icon={PulseIcon}
       text="Nothing yet. Your tickets and applications show up here."
     />
   ) : (
@@ -282,7 +285,7 @@ export default function Overview() {
                     className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--color-accent-light) text-sm font-medium text-(--color-text-primary) no-underline"
                   >
                     View {label}
-                    <ArrowUpRight size={16} aria-hidden />
+                    <ArrowUpRightIcon size={16} aria-hidden />
                   </Link>
                 </div>
               </FloatingPanel>
@@ -305,7 +308,7 @@ export default function Overview() {
                     "focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-(--color-primary)",
                   )}
                 >
-                  <ArrowUpRight className="size-4.5" aria-hidden />
+                  <ArrowUpRightIcon className="size-4.5" aria-hidden />
                 </Link>
 
                 {!data && !error ? (
@@ -335,12 +338,12 @@ export default function Overview() {
 
           {!error && (
             <div className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 lg:hidden">
-              <FloatingPanel title="Recent activity" icon={Activity}>
+              <FloatingPanel title="Recent activity" icon={PulseIcon}>
                 {activity}
               </FloatingPanel>
               <FloatingPanel
                 title="Notifications"
-                icon={Bell}
+                icon={BellIcon}
                 badge={data?.notifications.filter((n) => !n.read).length}
               >
                 {notifications}
@@ -376,7 +379,7 @@ export default function Overview() {
                 <Skeleton className="h-32 max-lg:h-20" />
               ) : data.servers.length === 0 ? (
                 <Empty
-                  icon={ServerIcon}
+                  icon={HardDrivesIcon}
                   text="No servers yet. Servers you can manage show up here."
                 />
               ) : (
@@ -408,7 +411,7 @@ export default function Overview() {
                             aria-hidden
                             className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-(--color-surface) text-(--color-primary) shadow-sm transition-colors group-hover:bg-(--color-accent) group-hover:text-white lg:top-2 lg:right-2 lg:size-9"
                           >
-                            <Plus className="size-3.5 lg:size-4.5" />
+                            <PlusIcon className="size-3.5 lg:size-4.5" />
                           </span>
                         </div>
 
@@ -417,8 +420,8 @@ export default function Overview() {
                             {server.name}
                           </h3>
                           <p className="flex items-center gap-1 truncate text-[0.6875rem] text-(--color-text-secondary) lg:text-xs">
-                            <Users size={12} className="shrink-0" />
-                            {server.member_count.toLocaleString()} members
+                            <UsersIcon size={12} className="shrink-0" />
+                            {server.member_count?.toLocaleString()} members
                           </p>
                         </div>
                       </Link>

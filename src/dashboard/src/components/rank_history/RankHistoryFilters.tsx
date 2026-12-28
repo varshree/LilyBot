@@ -1,13 +1,10 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { FilterColumn, FilterOptions } from "@/components/ColumnFilter";
+import type { HistoryFilters } from "@/hooks/types";
 import { useStaffOverview } from "@/hooks/useStaffOverview";
 import { useStaffRanks } from "@/hooks/useStaffRanks";
-import type { HistoryFilters } from "@/hooks/useRankHistory";
+
+export const RANK_HISTORY_COLUMNS =
+  "grid grid-cols-[12rem_7.5rem_10rem_10rem_minmax(8rem,1fr)_9rem_11rem] items-center gap-x-3 px-3 text-sm";
 
 type Option = { value: string; label: string };
 
@@ -18,7 +15,7 @@ export function RankHistoryFilters({
 }: {
   guildId: string | undefined;
   filters: HistoryFilters;
-  onChange: (key: keyof HistoryFilters, value: string | null) => void;
+  onChange: (changes: Record<string, string | null>) => void;
 }) {
   const { data: overview } = useStaffOverview(guildId);
   const { data: ranks } = useStaffRanks(guildId);
@@ -37,43 +34,48 @@ export function RankHistoryFilters({
     label: r.name,
   }));
 
-  const selects: [keyof HistoryFilters, string, Option[]][] = [
-    ["update_type", "All updates", [
-      { value: "promotion", label: "Promotions" },
-      { value: "demotion", label: "Demotions" },
-    ]],
-    ["staff_id", "All staff", people],
-    ["updated_by", "Updated by anyone", people],
-    ["old_role_id", "From any rank", roles],
-    ["new_role_id", "To any rank", roles],
-  ];
+  function column(
+    key: keyof HistoryFilters,
+    label: string,
+    all: string,
+    options: Option[],
+  ) {
+    const value = filters[key] ?? null;
+    return (
+      <FilterColumn
+        label={label}
+        active={
+          value && (options.find((o) => o.value === value)?.label ?? value)
+        }
+      >
+        {(close) => (
+          <FilterOptions
+            options={[{ value: null, label: all }, ...options]}
+            value={value}
+            onSelect={(next) => {
+              if (next !== value) onChange({ [key]: next });
+              close();
+            }}
+          />
+        )}
+      </FilterColumn>
+    );
+  }
 
   return (
-    <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      {selects.map(([key, all, options]) => {
-        const items = [{ value: "all", label: all }, ...options];
-        return (
-          <Select
-            key={key}
-            value={filters[key] ?? "all"}
-            items={items}
-            onValueChange={(v) =>
-              onChange(key, v === "all" ? null : (v as string))
-            }
-          >
-            <SelectTrigger aria-label={all} className="w-full border-border">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {items.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        );
-      })}
+    <div
+      className={`${RANK_HISTORY_COLUMNS} sticky top-0 z-10 h-11 border-y border-(--color-border) bg-(--color-bg) font-medium text-(--color-text-secondary)`}
+    >
+      {column("staff_id", "Staff", "All staff", people)}
+      {column("update_type", "Type", "All updates", [
+        { value: "promotion", label: "Promotions" },
+        { value: "demotion", label: "Demotions" },
+      ])}
+      {column("old_role_id", "Old rank", "Any rank", roles)}
+      {column("new_role_id", "New rank", "Any rank", roles)}
+      <span>Reason</span>
+      {column("updated_by", "Updated by", "Anyone", people)}
+      <span>Date</span>
     </div>
   );
 }

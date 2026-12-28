@@ -1,6 +1,31 @@
 import { Link, useLocation } from "react-router";
-import { ChevronRight, Users } from "lucide-react";
-import { DynamicIcon } from "lucide-react/dynamic";
+import { CaretDownIcon, UsersIcon } from "@phosphor-icons/react";
+import {
+  BrowserIcon,
+  CalendarXIcon,
+  ClipboardTextIcon,
+  ClockCounterClockwiseIcon,
+  GavelIcon,
+  GearIcon,
+  KeyIcon,
+  LockIcon,
+  MedalIcon,
+  PaletteIcon,
+  ProhibitIcon,
+  ScalesIcon,
+  ShieldIcon,
+  ShieldWarningIcon,
+  SlidersHorizontalIcon,
+  SquaresFourIcon,
+  TagIcon,
+  TargetIcon,
+  TicketIcon,
+  TrayIcon,
+  TrendUpIcon,
+  UserMinusIcon,
+  WarningIcon,
+  type Icon,
+} from "@phosphor-icons/react";
 
 import {
   Collapsible,
@@ -22,14 +47,45 @@ import {
   useSidebar,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import type { Guild, NavSection } from "../../hooks/useDashboard";
+import type { Guild, NavSection } from "@/hooks/types";
 import { useAuth } from "../../hooks/useAuth";
 
-const item =
-  "h-10! gap-2.5! rounded-lg! px-2.5! text-[0.925rem]! [&_svg]:size-[1.125rem]! max-md:h-11! max-md:text-base!";
+const interactive =
+  "border border-transparent text-(--color-text-secondary)! hover:bg-(--btn-secondary-bg)! hover:text-(--color-text-primary)!";
 
-const subItem =
-  "h-9! gap-2.5! rounded-lg! text-sm! [&_svg]:size-4! max-md:h-10! max-md:text-[0.925rem]!";
+const active =
+  "data-active:bg-origin-border data-active:bg-linear-to-b data-active:from-[color-mix(in_srgb,var(--btn-primary-bg),white_12%)] data-active:to-[color-mix(in_srgb,var(--btn-primary-bg-hover),black_10%)] data-active:text-(--btn-primary-text)! data-active:border-white/20 data-active:font-medium";
+
+const item = `${interactive} ${active} h-10! gap-2.5! rounded-xl! px-2.5! text-[0.95rem]! [&_svg]:size-[1.125rem]! max-md:h-11! max-md:text-base!`;
+
+const subItem = `${interactive} ${active} h-9! translate-x-0! rounded-xl! pl-[2.375rem]! text-[0.95rem]! max-md:h-10!`;
+
+const NAV_ICONS: Record<string, Icon> = {
+  "squares-four": SquaresFourIcon,
+  gear: GearIcon,
+  "shield-warning": ShieldWarningIcon,
+  ticket: TicketIcon,
+  "clipboard-text": ClipboardTextIcon,
+  lock: LockIcon,
+  shield: ShieldIcon,
+  gavel: GavelIcon,
+  scales: ScalesIcon,
+  users: UsersIcon,
+  medal: MedalIcon,
+  "clock-counter-clockwise": ClockCounterClockwiseIcon,
+  target: TargetIcon,
+  warning: WarningIcon,
+  "calendar-x": CalendarXIcon,
+  tray: TrayIcon,
+  "user-minus": UserMinusIcon,
+  browser: BrowserIcon,
+  prohibit: ProhibitIcon,
+  "trend-up": TrendUpIcon,
+  tag: TagIcon,
+  palette: PaletteIcon,
+  "sliders-horizontal": SlidersHorizontalIcon,
+  key: KeyIcon,
+};
 
 function bannerUrl({ id, banner }: Guild) {
   if (!banner) return null;
@@ -73,7 +129,7 @@ function GuildHeader({ guild }: { guild: Guild }) {
 
       {guild.member_count != null && (
         <div className="relative m-3 flex items-center gap-2 self-start rounded-full bg-black/60 px-3 py-1 text-sm text-white">
-          <Users className="size-4" />
+          <UsersIcon className="size-4" />
           {guild.member_count.toLocaleString()} members
         </div>
       )}
@@ -94,7 +150,10 @@ export default function DashboardSidebar({
   const { user } = useAuth();
 
   return (
-    <Sidebar>
+    <Sidebar
+      variant="floating"
+      className="**:data-[slot=sidebar-inner]:overflow-hidden **:data-[slot=sidebar-inner]:rounded-2xl"
+    >
       {guild ? (
         <SidebarHeader className="p-0">
           <GuildHeader guild={guild} />
@@ -111,16 +170,17 @@ export default function DashboardSidebar({
         </SidebarHeader>
       )}
 
-      <SidebarContent>
+      <SidebarContent className="gap-1 py-1">
         {sections.map((section) => (
-          <SidebarGroup key={section.title} className="px-3">
-            <SidebarGroupLabel className="h-9 px-3 font-(family-name:--font-hand) text-lg">
+          <SidebarGroup key={section.title} className="px-2.5 py-1">
+            <SidebarGroupLabel className="h-8 px-2.5 text-xs text-(--color-text-secondary)">
               {section.title}
             </SidebarGroupLabel>
 
-            <SidebarMenu className="gap-1">
-              {section.items.map((entry) =>
-                entry.children.length > 0 ? (
+            <SidebarMenu className="gap-0.5">
+              {section.items.map((entry) => {
+                const EntryIcon = NAV_ICONS[entry.icon];
+                return entry.children.length > 0 ? (
                   <Collapsible
                     key={entry.id}
                     defaultOpen={entry.children.some(
@@ -131,13 +191,13 @@ export default function DashboardSidebar({
                     <CollapsibleTrigger
                       render={<SidebarMenuButton className={`group ${item}`} />}
                     >
-                      <DynamicIcon name={entry.icon} />
+                      <EntryIcon />
                       <span>{entry.label}</span>
-                      <ChevronRight className="ml-auto transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none" />
+                      <CaretDownIcon className="ml-auto transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>
-                      <SidebarMenuSub className="gap-1">
+                      <SidebarMenuSub className="mx-0 translate-x-0 gap-0.5 border-l-0 px-0 pt-0.5">
                         {entry.children.map((child) => (
                           <SidebarMenuSubItem key={child.id}>
                             <SidebarMenuSubButton
@@ -147,7 +207,6 @@ export default function DashboardSidebar({
                                 <Link to={child.path} onClick={closeMobile} />
                               }
                             >
-                              <DynamicIcon name={child.icon} />
                               <span>{child.label}</span>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
@@ -162,20 +221,20 @@ export default function DashboardSidebar({
                       isActive={pathname === entry.path}
                       render={<Link to={entry.path!} onClick={closeMobile} />}
                     >
-                      <DynamicIcon name={entry.icon} />
+                      <EntryIcon />
                       <span>{entry.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                ),
-              )}
+                );
+              })}
             </SidebarMenu>
           </SidebarGroup>
         ))}
       </SidebarContent>
       {user && (
         <SidebarFooter className="p-3">
-          <div className="flex items-center gap-3 rounded-2xl border border-sidebar-border p-3">
-            <div className="relative size-12 shrink-0">
+          <div className="flex items-center gap-2.5 px-1">
+            <div className="relative size-9 shrink-0">
               <img
                 src={user.avatar_url}
                 alt=""
@@ -186,16 +245,16 @@ export default function DashboardSidebar({
                 <img
                   src={user.avatar_decoration.asset}
                   alt=""
-                  className="pointer-events-none absolute top-1/2 left-1/2 size-14.5 max-w-none -translate-x-1/2 -translate-y-1/2"
+                  className="pointer-events-none absolute top-1/2 left-1/2 size-11 max-w-none -translate-x-1/2 -translate-y-1/2"
                 />
               )}
             </div>
 
-            <div className="flex min-w-0 flex-col font-(family-name:--font-hand) leading-tight">
-              <span className="truncate text-[1.3rem]">
+            <div className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-[0.95rem] font-medium">
                 {user.global_name ?? user.username}
               </span>
-              <span className="truncate text-[0.95rem] opacity-65">
+              <span className="truncate text-xs text-(--color-text-secondary)">
                 @{user.username}
               </span>
             </div>

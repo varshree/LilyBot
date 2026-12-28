@@ -2,12 +2,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HttpError, apiGet, apiPost } from "@/lib/api";
 import { LOGIN_URL } from "./useAuth";
-
-export type StaffRank = {
-  id: string;
-  name: string;
-  icon: string | null;
-};
+import type { StaffRank } from "./types";
 
 const ranksKey = (guildId?: string) => ["staff-ranks", guildId];
 

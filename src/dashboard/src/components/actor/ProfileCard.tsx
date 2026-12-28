@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { Clock, Pencil, Terminal, Copy, Shield, Server } from "lucide-react";
+import {
+  ClockIcon,
+  PencilSimpleIcon,
+  TerminalIcon,
+  CopyIcon,
+  ShieldIcon,
+  HardDrivesIcon,
+} from "@phosphor-icons/react";
 import Button from "@/components/button/Button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
-import type { User } from "@/hooks/useAuth";
-import type { Team } from "@/hooks/useOverview";
+import type { User, Team } from "@/hooks/types";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -27,8 +33,8 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
       : "var(--color-accent)";
 
   const pills = [
-    { icon: Clock, label: "Timezone", value: timezone },
-    { icon: Terminal, label: "Prefix", value: prefix },
+    { icon: ClockIcon, label: "Timezone", value: timezone },
+    { icon: TerminalIcon, label: "Prefix", value: prefix },
   ];
 
   const pillList = pills.map(({ icon: Icon, label, value }) => (
@@ -126,7 +132,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
         <div className="flex w-full shrink-0 gap-3 max-lg:mt-2 max-lg:*:h-8! max-lg:*:min-h-0! max-lg:*:max-h-8! max-lg:*:py-0! max-lg:*:min-w-0! max-lg:*:gap-1.5! max-lg:*:rounded-full! max-lg:*:px-2! max-lg:*:text-xs! max-lg:*:whitespace-nowrap *:justify-center! max-lg:[&_svg]:size-3.5 lg:order-last lg:*:h-14!">
           <Button
             onClick={() => {}}
-            icon={<Pencil size={20} />}
+            icon={<PencilSimpleIcon size={20} />}
             className="flex-1"
           >
             Edit profile
@@ -139,7 +145,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                 `${window.location.origin}/users/${user.id}`,
               );
             }}
-            icon={<Copy size={20} />}
+            icon={<CopyIcon size={20} />}
             className="flex-1"
           >
             Share profile
@@ -187,7 +193,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                     />
                   ) : (
                     <div className="grid size-18 shrink-0 place-items-center rounded-full border-2 border-(--color-primary) bg-(--color-accent-light) lg:h-28 lg:w-full lg:rounded-none lg:border-0">
-                      <Server
+                      <HardDrivesIcon
                         size={20}
                         aria-hidden
                         className="text-(--color-primary)"
@@ -205,7 +211,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                           className="size-4 object-contain lg:size-5"
                         />
                       ) : (
-                        <Shield
+                        <ShieldIcon
                           size={16}
                           aria-hidden
                           className="text-(--color-primary)"

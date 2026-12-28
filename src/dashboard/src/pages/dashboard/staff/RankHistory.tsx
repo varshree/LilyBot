@@ -4,7 +4,8 @@ import Button from "@/components/button/Button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RankHistoryCard } from "@/components/rank_history/RankHistoryCard";
 import { RankHistoryFilters } from "@/components/rank_history/RankHistoryFilters";
-import { useRankHistory, type HistoryFilters } from "@/hooks/useRankHistory";
+import { useRankHistory } from "@/hooks/useRankHistory";
+import type { HistoryFilters } from "@/hooks/types";
 import { HttpError } from "@/lib/api";
 
 export default function RankHistory() {
@@ -26,18 +27,20 @@ export default function RankHistory() {
     listRef.current?.scrollTo({ top: 0 });
   }, [search]);
 
-  function update(key: string, value: string | null) {
+  function update(changes: Record<string, string | null>) {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (value) next.set(key, value);
-      else next.delete(key);
-      if (key !== "page") next.delete("page");
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      if (!("page" in changes)) next.delete("page");
       return next;
     });
   }
 
   return (
-    <main className="flex h-[calc(100svh-5rem)] min-h-[32rem] w-full flex-col gap-3 p-4 sm:gap-4 sm:p-6 lg:h-[calc(100svh-6rem)]">
+    <main className="flex min-w-0 h-[calc(100svh-5rem)] min-h-[32rem] w-full flex-col gap-3 p-4 sm:gap-4 sm:p-6 lg:h-[calc(100svh-6rem)]">
       <header className="shrink-0">
         <h1 className="text-2xl font-bold">Rank history</h1>
         {data && (
@@ -47,26 +50,36 @@ export default function RankHistory() {
         )}
       </header>
 
-      <RankHistoryFilters
-        guildId={guildId}
-        filters={filters}
-        onChange={update}
-      />
-
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-px"
+        className="min-h-0 flex-1 overflow-auto overscroll-contain p-px"
       >
-        {isPending && (
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton
-                key={i}
-                className="h-36 w-full bg-(--color-accent-light)"
-              />
+        <div className="min-w-[74rem]">
+          <RankHistoryFilters
+            guildId={guildId}
+            filters={filters}
+            onChange={update}
+          />
+
+          {isPending && (
+            <div className="space-y-3 pt-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton
+                  key={i}
+                  className="h-14 w-full bg-(--color-accent-light)"
+                />
+              ))}
+            </div>
+          )}
+
+          <ul>
+            {data?.items.map((item) => (
+              <li key={item.id} className="border-b border-(--color-border)">
+                <RankHistoryCard item={item} />
+              </li>
             ))}
-          </div>
-        )}
+          </ul>
+        </div>
 
         {error && !data && (
           <p role="alert" className="py-8 text-center">
@@ -83,14 +96,6 @@ export default function RankHistory() {
               : "No rank updates yet."}
           </p>
         )}
-
-        <ul className="space-y-3">
-          {data?.items.map((item) => (
-            <li key={item.id}>
-              <RankHistoryCard item={item} />
-            </li>
-          ))}
-        </ul>
       </div>
 
       {data && (data.has_prev || data.has_next) && (
@@ -102,7 +107,7 @@ export default function RankHistory() {
             variant="secondary"
             size="sm"
             disabled={!data.has_prev}
-            onClick={() => update("page", String(page - 1))}
+            onClick={() => update({ page: String(page - 1) })}
           >
             Previous
           </Button>
@@ -113,7 +118,7 @@ export default function RankHistory() {
             variant="secondary"
             size="sm"
             disabled={!data.has_next}
-            onClick={() => update("page", String(page + 1))}
+            onClick={() => update({ page: String(page + 1) })}
           >
             Next
           </Button>
