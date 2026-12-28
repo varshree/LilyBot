@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-
-import io
-import numpy as np
-from scipy.interpolate import make_interp_spline
 from datetime import timedelta
 from typing import Optional, List, Tuple, cast, TYPE_CHECKING
 
 import discord
 import logging
 from discord.ext import commands
-import matplotlib.pyplot as plt
 
 from src.core.database.integrations.bot_globals import BanLimitStatus, LilyError
 from src.core.features.moderation.components.lily_moderation_components import (
@@ -827,92 +822,13 @@ async def moderation_insights(
     assert bot.db is not None
     bot_db = bot.db
 
-    await interaction.response.defer()
-
     try:
-        """ Create an image of moderation last 30 days analytics using matplotlib """
-        data = await bot_db.get_moderation_monthly_analysis(interaction.guild.id)
-
-        totals = list(data.values())
-
-        x = np.arange(1, len(totals) + 1)
-
-        k = min(3, len(x) - 1) if len(x) > 1 else 1
-        x_smooth = np.linspace(x.min(), x.max(), 500)
-        spline = make_interp_spline(x, totals, k=k)
-        y_smooth = spline(x_smooth)
-        y_smooth = np.clip(y_smooth, 0, None)  
-
-        fig, ax = plt.subplots(figsize=(12, 5.2))
-
-        fig.patch.set_facecolor("#111214")
-        ax.set_facecolor("#111214")
-
-        ax.fill_between(
-            x_smooth,
-            y_smooth,
-            0,
-            color="#5a5a5a",
-            alpha=0.45
-        )
-
-        ax.plot(
-            x_smooth,
-            y_smooth,
-            color="#d0d0d0",
-            linewidth=7
-        )
-
-        max_total = max(totals) if totals else 0
-        y_top = max(20, int(max_total * 1.15))
-        ax.set_ylim(0, y_top)
-        ax.set_yticks(np.linspace(0, y_top, 7).astype(int))
-
-        ax.tick_params(
-            axis="y",
-            colors="#bdbdbd",
-            labelsize=14,
-            length=0
-        )
-
-        ax.tick_params(
-            axis="x",
-            bottom=False,
-            labelbottom=False
-        )
-
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-
-        ax.grid(False)
-
-        ax.margins(x=0)
-
-        plt.tight_layout()
-
-        buffer = io.BytesIO()
-        plt.savefig(
-            buffer,
-            format="png",
-            dpi=150,
-            facecolor="#111214",
-            bbox_inches="tight"
-        )
-
-        buffer.seek(0)
-        plt.close(fig)
-    except Exception:
-        logger.exception("Failed to build moderation insights chart for guild %s", interaction.guild.id)
-        await interaction.followup.send(embed=simple_embed("An unexpected error occurred while generating moderation insights.", "cross"))
-        return
-
-    try:
-        """ Returns the total, monthly, weekly, daily modlogs in a server """
         view = ModerationInsights(interaction.guild.me, bot_db)
-        view.message = await interaction.followup.send(view=view, file=discord.File(buffer, filename="moderation_analytics.png"))
+        await interaction.response.send_message(view=view)
+        view.message = await interaction.original_response()
     except Exception:
         logger.exception("Failed to send moderation insights view for guild %s", interaction.guild.id)
-        await interaction.followup.send(embed=simple_embed("An unexpected error occurred while sending moderation insights.", "cross"))
+        await interaction.response.send_message(embed=simple_embed("An unexpected error occurred while sending moderation insights.", "cross"))
 
 async def setup_mod_appeal(
     interaction: discord.Interaction
