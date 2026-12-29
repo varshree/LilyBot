@@ -5,7 +5,7 @@ from discord import app_commands, Interaction
 from functools import wraps
 from ...database.integrations.bot_globals import BotGlobalsDatabaseAccess
 from src.core.utils.embeds.sLilyEmbed import simple_embed
-from typing import Optional, TYPE_CHECKING, Set, cast, Final, Collection, Literal, List
+from typing import Optional, TYPE_CHECKING, Set, cast, Final, Collection, Literal, List, Dict
 
 if TYPE_CHECKING:
     from lily import Lily
@@ -20,11 +20,12 @@ super_users: Final = (
     999309816914792630,
 )
 
-registered_permissions: Set[str] = set()
+registered_permissions: dict[str, set[str]] = {}
 
 
 def permission(
     command_name: str,
+    category: str = "uncategorized",
     restrict: bool = False,
     permissions: Collection[str] = frozenset(),
     match: Literal["any", "all"] = "all",
@@ -37,7 +38,7 @@ def permission(
             f"Invalid discord permission(s): {', '.join(sorted(invalid))}"
         )
 
-    registered_permissions.add(command_name)
+    registered_permissions.setdefault(category, set()).add(command_name)
 
     def decorator(func):
         async def predicate(ctx: commands.Context):
@@ -62,7 +63,6 @@ def permission(
             if ctx.author.guild_permissions.administrator:
                 return True
 
-            """ Native discord permissions (e.g. ban_members, moderate_members) """
             if required_perms:
                 guild_perms = ctx.author.guild_permissions
                 results = [getattr(guild_perms, name) for name in required_perms]
@@ -109,6 +109,7 @@ def permission(
 
 def app_permission(
     command_name: str,
+    category: str = "uncategorized",
     restrict: bool = False,
     permissions: Collection[str] = frozenset(),
     match: Literal["any", "all"] = "all",
@@ -121,7 +122,7 @@ def app_permission(
             f"Invalid discord permission(s): {', '.join(sorted(invalid))}"
         )
 
-    registered_permissions.add(command_name)
+    registered_permissions.setdefault(category, set()).add(command_name)
 
     async def predicate(interaction: Interaction):
         if interaction.guild is None:
@@ -195,7 +196,6 @@ def has_permission(
     permissions: Collection[str] = frozenset(),
     match: Literal["any", "all"] = "all",
 ) -> bool:
-    """ Permission based commands cannot be executed throu' bot DM """
     if ctx.guild is None or not isinstance(ctx.author, discord.Member):
         return False
 
@@ -324,8 +324,8 @@ def has_permission_non_context(
     return all(results) if match == "all" else any(results)
 
 
-def view_permission(command_name: str):
-    registered_permissions.add(command_name)
+def view_permission(command_name: str, category: str = "uncategorized"):
+    registered_permissions.setdefault(category, set()).add(command_name)
 
     def decorator(func):
         @wraps(func)
