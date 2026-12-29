@@ -1,5 +1,6 @@
 from dataclasses import asdict
 from typing import Any
+from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -272,18 +273,117 @@ async def get_staff_ms(
     staff = await db.get_staff(staff_id, guild_id)
     if staff is None:
         raise HTTPException(404, "Staff not found")
+ 
+    ms = await db.fetch_mod_stats(guild_id=guild_id, moderator_id=staff_id)
+    graphs = await db.fetch_moderator_analysis(guild_id=guild_id, moderator_id=staff_id)
+ 
+    return {**asdict(ms), "graphs": graphs}
 
-    ms = await db.fetch_mod_stats(
+@router.get("/{guild_id}/staff/{staff_id:int}/infractions")
+async def get_staff_infractions(
+    guild_id: int,
+    staff_id: int,
+    bot: LilyBot,
+    user_id: int = Depends(get_current_user_id),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
+):
+    db = bot.get_db
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        raise HTTPException(404, "Guild not found")
+
+    try:
+        requester = guild.get_member(user_id) or await guild.fetch_member(user_id)
+    except discord.NotFound:
+        raise HTTPException(403, "You are not a member of this server")
+    except discord.Forbidden:
+        raise HTTPException(403, "Missing permissions to fetch this member")
+    except discord.HTTPException:
+        raise HTTPException(502, "Failed to fetch member from Discord")
+
+    can_view_complete = has_permission_non_context(
+        bot=bot,
+        member=requester,
+        guild=guild,
+        command_name="strike_add",
+        permissions=("administrator",),
+        match="any",
+    )
+    can_view = (
+        staff_id == user_id
+        or can_view_complete
+        or has_permission_non_context(
+            bot=bot,
+            member=requester,
+            guild=guild,
+            command_name="strike_show",
+            permissions=("manage_guild",),
+            match="any",
+        )
+    )
+    if not can_view:
+        raise HTTPException(403, "You cannot view this staff member's infractions")
+
+    if await db.get_staff(staff_id, guild_id) is None:
+        raise HTTPException(404, "Staff not found")
+
+    infractions = await db.fetch_staff_strikes(
+        staff_id=staff_id,
         guild_id=guild_id,
-        moderator_id=staff_id
+        page=page,
+        page_size=page_size,
     )
 
-    ms_overview = await db.case_overview(
+    user_ids = set({
+        user_id
+        for strike in infractions.items
+        for user_id in (strike.issued_to_id, strike.issued_by_id)
+    })
+
+    users = await bot.get_db.get_users(user_ids)
+    every = (await db.fetch_staff_strikes(
+        staff_id=staff_id,
         guild_id=guild_id,
-        moderator_id=staff_id,
-        period="7d"
-    )
+        page=1,
+        page_size=max(infractions.total_count, 1),
+    )).items
+    expired = sum(1 for s in every if s.is_expired())
+    summary = {
+        "active": len(every) - expired,
+        "expired": expired,
+        "by_type": Counter(s.type for s in every),
+    }
 
-    print(ms_overview)
-
-    return asdict(ms)
+    return {
+        "items": [
+            {
+                "id": strike.id,
+                "issued_to": {
+                    "id": str(strike.issued_to_id),
+                    "username": users[strike.issued_to_id].username,
+                    "avatar_url": users[strike.issued_to_id].avatar_url,
+                },
+                "issued_by": {
+                    "id": str(strike.issued_by_id),
+                    "username": users[strike.issued_by_id].username,
+                    "avatar_url": users[strike.issued_by_id].avatar_url,
+                } if can_view_complete else None,
+                "reason": strike.reason,
+                "type": strike.type,
+                "date": strike.date,
+                "expiry_date": strike.expiry_date,
+                "is_expired": strike.is_expired(),
+            }
+            for strike in infractions.items
+        ],
+        "page": infractions.page,
+        "page_size": infractions.page_size,
+        "total_count": infractions.total_count,
+        "max_page": infractions.max_page,
+        "has_prev": infractions.has_prev,
+        "has_next": infractions.has_next,
+        "can_view_issuer": can_view_complete,
+        "summary": summary
+    }

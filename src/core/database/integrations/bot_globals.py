@@ -504,6 +504,24 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
         return User.from_row(row) if row else User(id=user_id)
 
+    async def get_user_by_name(self, username: str) -> Optional[tuple[User, Optional[dict]]]:
+        row = await self.fetch_one(
+            """
+            SELECT *
+            FROM users
+            WHERE username = ?
+            """,
+            (username.strip(),)
+        )
+
+        if not row:
+            return None
+
+        user = User.from_row(row)
+        component = json.loads(row["unfurl_component"] or "{}") or None
+
+        return user, component
+
     async def get_users(self, user_ids: set[int]) -> dict[int, User]:
         rows = await self.fetch_all(
             """
@@ -1009,6 +1027,116 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             now=now,
         )
 
+    async def fetch_moderator_analysis(self, guild_id: int, moderator_id: int) -> dict:
+        now = datetime.now(UTC)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        week = today - timedelta(days=(today.weekday() + 1) % 7)
+        month = today.replace(day=1)
+    
+        periods = {
+            "day": (today, today - timedelta(days=1), 3600),
+            "week": (week, week - timedelta(days=7), 86400),
+            "month": (month, (month - timedelta(days=1)).replace(day=1), 86400),
+        }
+    
+        def iso(dt):
+            return dt.strftime("%Y-%m-%dT%H:%M:%S")
+    
+        upper = iso(now + timedelta(seconds=1)) 
+    
+        params = []
+        for period, (start, prev_start, step) in periods.items():
+            cutoff = min(prev_start + (now - start), start)
+            params += [period, "current", iso(start), upper, upper, step]
+            params += [period, "previous", iso(prev_start), iso(start), iso(cutoff), step]
+    
+        values = ",".join(["(?, ?, ?, ?, ?, ?)"] * (2 * len(periods)))
+    
+        rows = await self.fetch_all(
+            f"""
+            WITH windows(period, side, lo, hi, cutoff, step) AS (VALUES {values})
+            SELECT w.period, w.side,
+                LOWER(TRIM(m.mod_type)) AS kind,
+                (strftime('%s', m.timestamp) - strftime('%s', w.lo)) / w.step AS bucket,
+                COUNT(*) AS cases,
+                SUM(m.timestamp < w.cutoff) AS to_date
+            FROM windows AS w
+            CROSS JOIN modlogs AS m
+            ON m.guild_id = ? AND m.moderator_id = ?
+            AND m.timestamp >= w.lo AND m.timestamp < w.hi
+            WHERE m.deleted IS NOT 1
+            AND TRIM(m.mod_type) != ''
+            AND LOWER(TRIM(m.mod_type)) NOT IN ('unban', 'unmute', 'quarantine_release')
+            GROUP BY 1, 2, 3, 4
+            """,
+            (*params, guild_id, moderator_id),
+        )
+    
+        result = {}
+        for period, (start, prev_start, step) in periods.items():
+            if period == "day":
+                current_len = previous_len = 24
+                labels = [f"{h:02d}:00" for h in range(24)]
+            elif period == "week":
+                current_len = previous_len = 7
+                labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            else:
+                next_month = (start + timedelta(days=32)).replace(day=1)
+                current_len = (next_month - start).days
+                previous_len = (start - prev_start).days
+                labels = [str(d) for d in range(1, max(current_len, previous_len) + 1)]
+    
+            elapsed = int((now - start).total_seconds()) // step  
+            by_type = {}
+    
+            for row in rows:
+                if row["period"] != period:
+                    continue
+    
+                entry = by_type.get(row["kind"])
+                if entry is None:
+                    entry = by_type[row["kind"]] = {
+                        "current_total": 0,
+                        "previous_total": 0,       
+                        "previous_full_total": 0, 
+                        "points": [
+                            {
+                                "label": label,
+                                "current": 0 if i <= elapsed and i < current_len else None,
+                                "previous": 0 if i < previous_len else None,
+                            }
+                            for i, label in enumerate(labels)
+                        ],
+                    }
+    
+                side, cases = row["side"], row["cases"]
+                entry["points"][row["bucket"]][side] = cases
+                if side == "current":
+                    entry["current_total"] += cases
+                else:
+                    entry["previous_total"] += row["to_date"]
+                    entry["previous_full_total"] += cases
+    
+            for entry in by_type.values():
+                entry["change_pct"] = (
+                    round((entry["current_total"] - entry["previous_total"]) / entry["previous_total"] * 100, 1)
+                    if entry["previous_total"] else None
+                )
+    
+            current_total = sum(e["current_total"] for e in by_type.values())
+            previous_total = sum(e["previous_total"] for e in by_type.values())
+            result[period] = {
+                "current_total": current_total,
+                "previous_total": previous_total,
+                "change_pct": (
+                    round((current_total - previous_total) / previous_total * 100, 1)
+                    if previous_total else None
+                ),
+                "by_type": by_type,
+            }
+    
+        return {"now": now.isoformat(), "periods": result}
+
     async def fetch_mod_logs(
         self,
         guild_id: int | None,
@@ -1209,157 +1337,322 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         return row["count"]
 
     async def case_overview(
-            self, 
-            guild_id: int, 
-            moderator_id: int | None = None, 
-            period: str = "7d"
-        ):
-        periods = {period: {"7d": 7, "30d": 30, "90d": 90}[period]}
-        top_targets = 10
-        mod_type = "COALESCE(NULLIF(LOWER(TRIM(mod_type)), ''), 'unknown')"
+        self,
+        guild_id: int,
+        moderator_id: int | None = None,
+        period: str = "7d",
+        polarity: dict = {"total_cases": "lower", "unique_targets": "lower", "unique_moderators": "neutral"},
+        default_type_polarity: str = "lower",
+        type_polarity: dict = {"unban": "neutral", "unmute": "neutral", "note": "neutral"},
+        trend_threshold: float = 0.10,
+        top_n: int = 10,
+    ):
+        days = {"7d": 7, "30d": 30, "90d": 90}[period]
+        selected = None if moderator_id is None else str(moderator_id)
+        who = (guild_id, moderator_id, moderator_id)
 
         now = datetime.now(timezone.utc)
         now = now.replace(microsecond=now.microsecond // 1000 * 1000)
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = now.date()
+        start = midnight - timedelta(days=days - 1)
+        shift = timedelta(days=days)
+
         iso_now = now.isoformat(timespec="milliseconds")
+        current_start = start.isoformat(timespec="milliseconds")
+        previous_start = (start - shift).isoformat(timespec="milliseconds")
+        previous_end = (now - shift).isoformat(timespec="milliseconds")
+        history_start = (midnight - timedelta(days=2 * days - 1)).isoformat(timespec="milliseconds")
+        windows = {
+            "current": (current_start, iso_now),
+            "previous": (previous_start, previous_end),
+        }
 
-        windows = {}
-        for key, days in periods.items():
-            start = midnight - timedelta(days=days - 1)
-            shift = timedelta(days=days)
-            for side, lo, hi in (("current", start, now),
-                                 ("previous", start - shift, now - shift)):
-                windows[key, side] = (lo.isoformat(timespec="milliseconds"),
-                                      hi.isoformat(timespec="milliseconds"))
-
-        window_params = [
-            value
-            for (key, side), (lo, hi) in windows.items()
-            for value in (key, side, lo, hi)
-        ]
-        history_start = midnight - timedelta(days=2 * max(periods.values()) - 1)
-
-        daily_sql = f"""
+        type_rows = await self.fetch_all(
+            """
             SELECT date(timestamp) AS day,
-                   {mod_type} AS mod_type,
-                   strftime('%H:%M:%f', timestamp) >= strftime('%H:%M:%f', ?) AS after_cutoff,
-                   COUNT(*) AS cases
+                   COALESCE(NULLIF(LOWER(TRIM(mod_type)), ''), 'unknown') AS mod_type,
+                   COUNT(*) AS cases,
+                   SUM(strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?)) AS early_cases
             FROM modlogs
             WHERE guild_id = ? AND deleted IS NOT 1
               AND (? IS NULL OR moderator_id = ?)
-              AND timestamp >= ?
-              AND timestamp < ?
-            GROUP BY 1, 2, 3
-        """
+              AND timestamp >= ? AND timestamp < ?
+            GROUP BY 1, 2
+            """,
+            (iso_now, *who, history_start, iso_now),
+        )
 
-        actor_sql = """
-            WITH windows(period, side, lo, hi) AS (VALUES {values}),
-            grouped AS (
-                SELECT w.period, w.side, m.{column} AS actor_id, COUNT(*) AS cases
-                FROM windows AS w
-                CROSS JOIN modlogs AS m
-                  ON m.guild_id = ? AND m.deleted IS NOT 1
-                 AND m.timestamp >= w.lo
-                 AND m.timestamp < w.hi
-                WHERE (? IS NULL OR m.moderator_id = ?)
-                GROUP BY w.period, w.side, m.{column}
+        daily_rows = await self.fetch_all(
+            """
+            WITH RECURSIVE
+            calendar(day_offset, day) AS (
+                SELECT 0, date(?)
+                UNION ALL
+                SELECT day_offset + 1, date(day, '-1 day')
+                FROM calendar WHERE day_offset + 1 < ?
             ),
-            ranked AS (
-                SELECT *,
-                       COUNT(*) OVER (PARTITION BY period, side) AS unique_count,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY period, side ORDER BY cases DESC, actor_id
-                       ) AS position
-                FROM grouped
+            stats AS (
+                SELECT day,
+                       COUNT(*) AS cases,
+                       SUM(early) AS early_cases,
+                       COUNT(DISTINCT target_user_id) AS targets,
+                       COUNT(DISTINCT moderator_id) AS moderators,
+                       COUNT(DISTINCT CASE WHEN early THEN target_user_id END) AS early_targets,
+                       COUNT(DISTINCT CASE WHEN early THEN moderator_id END) AS early_moderators
+                FROM (
+                    SELECT date(timestamp) AS day, target_user_id, moderator_id,
+                           strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?) AS early
+                    FROM modlogs
+                    WHERE guild_id = ? AND deleted IS NOT 1
+                      AND (? IS NULL OR moderator_id = ?)
+                      AND timestamp >= ? AND timestamp < ?
+                )
+                GROUP BY day
+            ),
+            series AS (
+                SELECT day_offset, day,
+                       COALESCE(cases, 0) AS cases,
+                       COALESCE(early_cases, 0) AS early_cases,
+                       COALESCE(targets, 0) AS targets,
+                       COALESCE(moderators, 0) AS moderators,
+                       COALESCE(early_targets, 0) AS early_targets,
+                       COALESCE(early_moderators, 0) AS early_moderators,
+                       SUM(COALESCE(cases, 0)) OVER (
+                           ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+                       ) AS week_cases
+                FROM calendar LEFT JOIN stats USING (day)
             )
-            SELECT period, side, actor_id, cases, unique_count
-            FROM ranked
-            WHERE ? IS NULL OR position <= ?
-            ORDER BY period, side, position
-        """
-        values = ",".join(["(?, ?, ?, ?)"] * len(windows))
-
-        overall_sql = """
-            SELECT COUNT(*) AS total_cases,
-                    COUNT(DISTINCT moderator_id) AS unique_moderators,
-                    COUNT(DISTINCT target_user_id) AS unique_targets,
-                    MIN(timestamp) AS first_case_at,
-                    MAX(timestamp) AS last_case_at,
-                    SUM(CASE WHEN timestamp IS NULL OR timestamp = '' THEN 1 ELSE 0 END)
-                        AS unparseable_timestamps
-            FROM modlogs
-            WHERE guild_id = ? AND deleted IS NOT 1
-              AND (? IS NULL OR moderator_id = ?)
-        """
-
-        daily_unique_sql = """
-            SELECT date(timestamp) AS day,
-                   COUNT(DISTINCT target_user_id) AS targets,
-                   COUNT(DISTINCT moderator_id) AS moderators,
-                   COUNT(DISTINCT CASE
-                       WHEN strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?)
-                       THEN target_user_id END) AS early_targets,
-                   COUNT(DISTINCT CASE
-                       WHEN strftime('%H:%M:%f', timestamp) < strftime('%H:%M:%f', ?)
-                       THEN moderator_id END) AS early_moderators
-            FROM modlogs
-            WHERE guild_id = ? AND deleted IS NOT 1
-              AND (? IS NULL OR moderator_id = ?)
-              AND timestamp >= ?
-              AND timestamp < ?
-            GROUP BY 1
-        """
-        
-        daily = await self.fetch_all(daily_sql, (
-            iso_now, guild_id, moderator_id, moderator_id,
-            history_start.isoformat(timespec="milliseconds"), iso_now,
-        ))
-
-        daily_unique = await self.fetch_all(daily_unique_sql, (
-            iso_now, iso_now, guild_id, moderator_id, moderator_id,
-            history_start.isoformat(timespec="milliseconds"), iso_now,
-        ))
-
-        moderators = await self.fetch_all(
-            actor_sql.format(values=values, column="moderator_id"),
-            (*window_params, guild_id, None, None, None, None),
+            SELECT c.day AS date,
+                   p.day AS previous_date,
+                   c.cases AS current,
+                   IIF(c.day_offset = 0, p.early_cases, p.cases) AS previous,
+                   c.targets AS unique_targets,
+                   IIF(c.day_offset = 0, p.early_targets, p.targets) AS previous_unique_targets,
+                   c.moderators AS unique_moderators,
+                   IIF(c.day_offset = 0, p.early_moderators, p.moderators) AS previous_unique_moderators,
+                   IIF(c.day_offset > 0, ROUND(c.week_cases / 7.0, 2), NULL) AS rolling_7d_avg,
+                   c.day_offset = 0 AS is_partial
+            FROM series AS c
+            JOIN series AS p ON p.day_offset = c.day_offset + ?
+            WHERE c.day_offset < ?
+            ORDER BY c.day
+            """,
+            (today.isoformat(), 2 * days, iso_now, *who, history_start, iso_now, days, days),
         )
 
-        targets = await self.fetch_all(
-            actor_sql.format(values=values, column="target_user_id"),
-            (*window_params, guild_id, moderator_id, moderator_id,
-            top_targets, top_targets),
+        moderator_rows = await self.fetch_all(
+            """
+            SELECT moderator_id AS actor_id,
+                   SUM(timestamp >= ? AND timestamp < ?) AS current,
+                   SUM(timestamp >= ? AND timestamp < ?) AS previous
+            FROM modlogs
+            WHERE guild_id = ? AND deleted IS NOT 1
+              AND timestamp >= ? AND timestamp < ?
+            GROUP BY moderator_id
+            HAVING current > 0 OR previous > 0
+            ORDER BY current DESC, moderator_id
+            """,
+            (*windows["current"], *windows["previous"], guild_id, previous_start, iso_now),
         )
+
+        targets, unique_targets, actor_ids = {}, {}, {r["actor_id"] for r in moderator_rows}
+        for side, window in windows.items():
+            rows = await self.fetch_all(
+                """
+                SELECT target_user_id AS actor_id,
+                       COUNT(*) AS cases,
+                       COUNT(*) OVER () AS unique_count
+                FROM modlogs
+                WHERE guild_id = ? AND deleted IS NOT 1
+                  AND (? IS NULL OR moderator_id = ?)
+                  AND timestamp >= ? AND timestamp < ?
+                GROUP BY target_user_id
+                ORDER BY cases DESC, actor_id
+                LIMIT ?
+                """,
+                (*who, *window, top_n),
+            )
+            targets[side] = [{"id": str(r["actor_id"]), "cases": r["cases"]} for r in rows]
+            unique_targets[side] = rows[0]["unique_count"] if rows else 0
+            actor_ids.update(r["actor_id"] for r in rows)
 
         overall = await self.fetch_one(
-            overall_sql,
-            (guild_id, moderator_id, moderator_id),
+            """
+            SELECT COUNT(*) AS total_cases,
+                   COUNT(DISTINCT moderator_id) AS unique_moderators,
+                   COUNT(DISTINCT target_user_id) AS unique_targets,
+                   MIN(timestamp) AS first_case_at,
+                   MAX(timestamp) AS last_case_at,
+                   SUM(CASE WHEN timestamp IS NULL OR timestamp = '' THEN 1 ELSE 0 END)
+                       AS unparseable_timestamps
+            FROM modlogs
+            WHERE guild_id = ? AND deleted IS NOT 1
+              AND (? IS NULL OR moderator_id = ?)
+            """,
+            who,
         )
 
-        actor_ids = list({row["actor_id"] for row in (*moderators, *targets)})
         user_rows = await self.fetch_all(
             """
-            SELECT ids.value AS user_id,
-                   u.username,
-                   u.global_name,
-                   u.avatar_url
+            SELECT ids.value AS user_id, u.username, u.global_name, u.avatar_url
             FROM json_each(?) AS ids
             LEFT JOIN users AS u ON u.user_id = ids.value
             """,
-            (json.dumps(actor_ids),),
+            (json.dumps(list(actor_ids)),),
         )
-        users = {row["user_id"]: dict(row) for row in user_rows}
+
+        type_totals = {"current": {}, "previous": {}}
+        by_day = {}
+        for row in type_rows:
+            day, kind, cases = row["day"], row["mod_type"], row["cases"]
+            if day >= start.date().isoformat():
+                side = "current"
+                by_day.setdefault(day, {})[kind] = cases
+            else:
+                side = "previous"
+                if day == (today - shift).isoformat():
+                    cases = row["early_cases"]
+            if cases:
+                type_totals[side][kind] = type_totals[side].get(kind, 0) + cases
+
+        all_types = sorted(type_totals["current"].keys() | type_totals["previous"].keys())
+        daily = [dict(row) for row in daily_rows]
+        for point in daily:
+            point["is_partial"] = bool(point["is_partial"])
+            point["by_type"] = {t: by_day.get(point["date"], {}).get(t, 0) for t in all_types}
+
+        team = [
+            {"moderator_id": str(r["actor_id"]), "current": r["current"], "previous": r["previous"]}
+            for r in moderator_rows
+        ]
+        active = [r for r in team if r["current"]]
+        top_moderators = [{"id": r["moderator_id"], "cases": r["current"]} for r in active[:top_n]]
+
+        stats = {}
+        for side, (lo, hi) in windows.items():
+            total = sum(point[side] for point in daily)
+            stats[side] = {
+                "start": lo,
+                "end": hi,
+                "total_cases": total,
+                "unique_moderators": (
+                    sum(1 for r in team if r[side]) if selected is None else int(total > 0)
+                ),
+                "unique_targets": unique_targets[side],
+                "by_type": [
+                    {"type": t, "cases": c, "percentage": round(c * 100 / total, 2)}
+                    for t, c in sorted(type_totals[side].items(), key=lambda i: (-i[1], i[0]))
+                ],
+                "top_targets": targets[side],
+            }
+
+        metrics = ["total_cases", "unique_targets"]
+        if selected is None:
+            metrics.append("unique_moderators")
+        items = [
+            (name, stats["current"][name], stats["previous"][name], polarity[name])
+            for name in metrics
+        ] + [
+            (("type", t), type_totals["current"].get(t, 0), type_totals["previous"].get(t, 0),
+             type_polarity.get(t, default_type_polarity))
+            for t in all_types
+        ]
+
+        comparison, type_comparison = {}, []
+        for name, now_value, old_value, good in items:
+            diff = now_value - old_value
+            sentiment = "neutral"
+            if diff and good != "neutral":
+                sentiment = "positive" if (diff < 0) == (good == "lower") else "negative"
+            if old_value:
+                percentage = round(diff * 100 / old_value, 2)
+            else:
+                percentage = None if diff else 0.0
+            result = {
+                "current": now_value,
+                "previous": old_value,
+                "difference": diff,
+                "percentage_change": percentage,
+                "direction": "increased" if diff > 0 else "decreased" if diff < 0 else "unchanged",
+                "sentiment": sentiment,
+            }
+            if isinstance(name, tuple):
+                type_comparison.append({"type": name[1], **result})
+            else:
+                comparison[name] = result
+        comparison["by_type"] = type_comparison
+
+        evaluation = None
+        if selected is not None:
+            share = {}
+            for side in windows:
+                team_total = sum(r[side] for r in team)
+                mine = sum(r[side] for r in team if r["moderator_id"] == selected)
+                share[side] = round(mine * 100 / team_total, 2) if team_total else None
+            ranking = [r["moderator_id"] for r in active]
+            evaluation = {
+                "id": selected,
+                "rank": ranking.index(selected) + 1 if selected in ranking else None,
+                "active_moderators": len(ranking),
+                "team_share_percentage": share["current"],
+                "previous_team_share_percentage": share["previous"],
+            }
+
+        complete = [p["current"] for p in daily if not p["is_partial"]]
+        n = len(complete)
+        trend = {"direction": "insufficient_data", "slope_per_day": None}
+        if n >= 3:
+            mean_x, mean_y = (n - 1) / 2, sum(complete) / n
+            slope = (
+                sum((x - mean_x) * (y - mean_y) for x, y in enumerate(complete))
+                / sum((x - mean_x) ** 2 for x in range(n))
+            )
+            change = slope * (n - 1) / mean_y if mean_y else 0.0
+            direction = "stable"
+            if abs(change) > trend_threshold:
+                direction = "increasing" if change > 0 else "decreasing"
+            trend = {"direction": direction, "slope_per_day": round(slope, 4)}
+
+        peak = max(p["current"] for p in daily)
 
         return {
-            "users": users,
-            "now": now,
-            "periods": periods,
-            "windows": windows,
-            "daily": daily,
-            "daily_unique": daily_unique,
-            "moderators": moderators,
-            "targets": targets,
+            "guild_id": str(guild_id),
+            "users": {row["user_id"]: dict(row) for row in user_rows},
+            "moderator_id": selected,
+            "generated_at": iso_now,
+            "timezone": "UTC",
             "overall": dict(overall),
+            "periods": {period: {
+                **stats,
+                "comparison": comparison,
+                "moderator": evaluation,
+                "charts": {
+                    "daily": daily,
+                    "by_type": stats["current"]["by_type"],
+                    "moderators": sorted(
+                        team, key=lambda r: (-r["current"], -r["previous"], r["moderator_id"])
+                    ),
+                    "current_vs_previous": [
+                        {"metric": m, "current": comparison[m]["current"],
+                         "previous": comparison[m]["previous"]}
+                        for m in metrics
+                    ],
+                },
+                "insights": {
+                    "most_common_action": next(iter(stats["current"]["by_type"]), None),
+                    "top_moderators": top_moderators,
+                    "most_active_moderator": next(iter(top_moderators), None),
+                    "most_targeted_user": next(iter(targets["current"]), None),
+                    "average_cases_per_complete_day": round(sum(complete) / n, 2) if n else None,
+                    "activity_change": comparison["total_cases"],
+                    "peak": {
+                        "cases": peak,
+                        "dates": [p["date"] for p in daily if peak and p["current"] == peak],
+                    },
+                    "trend": trend,
+                },
+            }},
         }
 
     # ----------------------------------------------------------------------- #
@@ -2062,10 +2355,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     async def assert_staff_role_permission(
         self, staff_id: int, updated_by: int, guild_id: int
     ) -> int:
-        """Raises ``LilyError`` unless ``updated_by`` outranks ``staff_id``.
-
-        Lower priority number = higher rank (0 = management). Returns the updater's priority.
-        """
         target_rows = await self.fetch_all(
             """
             SELECT srk.priority
@@ -2074,7 +2363,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 ON sr.role_id = r.role_id AND sr.guild_id = r.guild_id
             LEFT JOIN staff_ranks srk
                 ON srk.role_id = r.role_id AND srk.guild_id = r.guild_id
-            WHERE sr.staff_id = ? AND sr.guild_id = ? AND r.role_type = 'staff'
+            WHERE sr.staff_id = ? AND sr.guild_id = ? AND r.role_type IN ('staff', 'higher_staff')
             """,
             (staff_id, guild_id),
         )
@@ -2095,7 +2384,7 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 ON sr.role_id = r.role_id AND sr.guild_id = r.guild_id
             JOIN staff_ranks srk
                 ON srk.role_id = r.role_id AND srk.guild_id = r.guild_id
-            WHERE sr.staff_id = ? AND sr.guild_id = ? AND r.role_type = 'staff'
+            WHERE sr.staff_id = ? AND sr.guild_id = ? AND r.role_type IN ('staff', 'higher_staff')
             ORDER BY srk.priority ASC
             LIMIT 1
             """,
@@ -2501,7 +2790,12 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         return [row[0] for row in rows]
 
     async def fetch_staff_strikes(
-        self, staff_id: int, guild_id: int, *, page: int = 1, page_size: int = 3
+        self, 
+        staff_id: int, 
+        guild_id: int, 
+        *, 
+        page: int = 1, 
+        page_size: int = 3
     ) -> Page[Strike]:
         count_row = await self.fetch_one(
             "SELECT COUNT(*) AS total FROM strikes WHERE issued_to_id = ? AND guild_id = ?",
