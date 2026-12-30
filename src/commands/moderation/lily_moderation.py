@@ -191,13 +191,13 @@ class LilyModeration(commands.Cog):
             await webhook.send(**kwargs)
             await message.add_reaction("✅")
 
+    @permission(command_name="ban", permissions={"ban_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='ban', description='Ban a user from the server', aliases=['b'])
     @app_commands.describe(
         member="The user to ban",
         reason="Why this user is being banned"
     )
-    @permission(command_name="ban", permissions={"ban_members"})
     async def ban(self, ctx: commands.Context, member: discord.User | discord.Member | None = None, *, reason="No reason provided"):
         if not member:
             return await ctx.reply(
@@ -215,13 +215,13 @@ class LilyModeration(commands.Cog):
 
         await ban_user(ctx, member, reason, proofs)
 
+    @permission(command_name="quarantine", permissions={"moderate_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='quarantine', description='Quarantines an user from this server', aliases=['jail', 'j', 'q'])
     @app_commands.describe(
         member="The user to quarantine",
         reason="Why this user is being quarantined"
     )
-    @permission(command_name="quarantine", permissions={"moderate_members"})
     async def quarantine(self, ctx: commands.Context, member: discord.Member | discord.User | None = None, *, reason="No reason provided"):
         if not member:
             return await ctx.reply(
@@ -239,13 +239,13 @@ class LilyModeration(commands.Cog):
 
         await quarantine_user(ctx, member, reason, proofs)
 
+    @permission(command_name="unban", permissions={"ban_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='unban', description='Unban a Particular User', aliases=['ub'])
     @app_commands.describe(
         user="The banned user to unban",
         reason="Why this user is being unbanned"
     )
-    @permission(command_name="unban", permissions={"ban_members"})
     async def unban(self, ctx, user: discord.User | None = None, * ,reason: str="No reason provided"):
         if user is None:
             await ctx.reply(view=CommandInfo(ctx, "Unban", ["unban user", f"unban {ctx.me.mention} Appealed", f"ub {ctx.me.mention} Appealed"]))
@@ -253,13 +253,13 @@ class LilyModeration(commands.Cog):
 
         await unban_fn(ctx, user, reason)
 
+    @permission(command_name="release", permissions={"moderate_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='release', description='Release a member from quarantine', aliases=['qr', 'r'])
     @app_commands.describe(
         user="The quarantined member to release",
         reason="Why this member is being released"
     )
-    @permission(command_name="release", permissions={"moderate_members"})
     async def release(self, ctx, user: discord.Member | None =None, * ,reason: str="No reason provided"):
         if user is None:
             await ctx.reply(view=CommandInfo(ctx, "Release", ["release user reason", f"release {ctx.me.mention} Appealed", f"qr {ctx.me.mention} Appealed", f'r {ctx.me.mention} Appealed!']))
@@ -267,6 +267,7 @@ class LilyModeration(commands.Cog):
 
         await release_fn(ctx, user, reason)
 
+    @permission(command_name="mute", permissions={"moderate_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='mute', description='Mute a user with desired input', aliases=['m'])
     @app_commands.describe(
@@ -274,7 +275,6 @@ class LilyModeration(commands.Cog):
         duration="How long to mute for (e.g. 30m, 22hr, 3d)",
         reason="Why this user is being muted"
     )
-    @permission(command_name="mute", permissions={"moderate_members"})
     async def mute(self, ctx:commands.Context, member:discord.Member | discord.User | None = None, duration:str="1",*, reason="No reason provided"):
         await ctx.defer()
 
@@ -285,13 +285,13 @@ class LilyModeration(commands.Cog):
         proofs = [att for att in ctx.message.attachments if att.content_type and any(att.content_type.startswith(t) for t in ["image/", "video/"])]
         await mute_user(ctx, member, duration, reason, proofs)
 
+    @permission(command_name="warn", permissions={"moderate_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='warn', description='Warn a user with a specific reason')
     @app_commands.describe(
         member="The user to warn",
         reason="Why this user is being warned"
     )
-    @permission(command_name="warn", permissions={"moderate_members"})
     async def warn(self, ctx:commands.Context, member:discord.Member | discord.User | None = None,*, reason="No reason provided"):
         await ctx.defer()
         if member is None:
@@ -300,13 +300,13 @@ class LilyModeration(commands.Cog):
         proofs = [att for att in ctx.message.attachments if att.content_type and any(att.content_type.startswith(t) for t in ["image/", "video/"])]
         await warn_fn(ctx, member, reason, proofs)
 
+    @permission(command_name="unmute", permissions={"moderate_members"}, category="moderation")
     @commands.cooldown(rate=1, per=5, type=commands.BucketType.user)
     @commands.hybrid_command(name='unmute', description='unmutes a user with desired input')
     @app_commands.describe(
         member="The user to unmute",
         reason="Why this user is being unmuted"
     )
-    @permission(command_name="unmute", permissions={"moderate_members"})
     async def unmute(self, ctx: commands.Context, member: discord.Member | discord.User | None =None, *, reason: str="No reason provided"):
         if member is None:
             return await ctx.reply(
@@ -323,8 +323,8 @@ class LilyModeration(commands.Cog):
 
     """ Some pure prefix counter part"""
 
+    @permission(command_name="modlogs", permissions={"moderate_members"}, category="moderation")
     @commands.command(name="modlogs", aliases=["cases"])
-    @permission(command_name="modlogs", permissions={"moderate_members"})
     async def case_list(
         self,
         ctx: commands.Context,
@@ -346,8 +346,8 @@ class LilyModeration(commands.Cog):
         except Exception as e:
             print(f"Exception [ModLogs] : {e}")
 
+    @permission(command_name="ms", permissions={"moderate_members"}, category="moderation")
     @commands.command(name="modstats", aliases=["ms"])
-    @permission(command_name="ms", permissions={"moderate_members"})
     async def stats(
         self,
         ctx: commands.Context,

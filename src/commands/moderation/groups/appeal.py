@@ -15,26 +15,28 @@ class AppealCommands(app_commands.Group):
     def __init__(self):
         super().__init__(name="appeal", description="Moderation appeal commands")
 
-    @app_commands.command(name="setup", description="Setup Moderation Appeal for this server")
     @app_permission(
-        command_name="mod_appeal_management",
+        command_name="appeal_dashboard",
         permissions={"manage_channels", "manage_webhooks"},
         match="all",
+        category="moderation.appeal"
     )
+    @app_commands.command(name="setup", description="Setup Moderation Appeal for this server")
     async def setup(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None:
             await interaction.response.send_message(embed=simple_embed("This command can only be executed inside an guild", 'cross'))
             return
         await setup_mod_appeal(interaction)
 
+    @app_permission(
+            command_name="appeal_dashboard",
+            permissions={"manage_guild", "manage_channels"},
+            match="any",
+            category="moderation.appeal"
+        )
     @app_commands.command(
         name="forum",
         description="Configure the appeal forum that users can fill out."
-    )
-    @app_permission(
-        command_name="mod_appeal_management",
-        permissions={"manage_guild", "manage_channels"},
-        match="any",
     )
     async def forum(
         self,

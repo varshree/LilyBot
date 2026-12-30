@@ -40,8 +40,8 @@ class LilyLeveling(commands.Cog):
         _member = member if member is not None else interaction.user
         await show_level(interaction, _member)
 
+    @app_permission(command_name="leveling_management", category="leveling")
     @booster.command(name="set", description="Set a level booster role")
-    @app_permission(command_name="leveling_management")
     async def setxpboost(self, interaction: discord.Interaction, role: discord.Role, multiplier: int):
         if interaction.guild is None:
             await interaction.response.send_message(
@@ -71,8 +71,8 @@ class LilyLeveling(commands.Cog):
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
-    @booster.command(name="remove", description="Remove a level booster role")
     @app_permission(command_name="leveling_management")
+    @booster.command(name="remove", description="Remove a level booster role")
     async def removexpboost(self, interaction: discord.Interaction, role: discord.Role):
         if interaction.guild is None:
             await interaction.response.send_message(
@@ -94,9 +94,9 @@ class LilyLeveling(commands.Cog):
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
+    @app_permission(command_name="leveling_management")
     @level_roles.command(name="add", description="Assign a role as a reward for reaching a leveling level")
     @app_commands.describe(role="The role to give", level="The level at which this role is given")
-    @app_permission(command_name="leveling_management")
     @app_commands.guild_only()
     async def level_roles_add(
         self,
@@ -142,9 +142,9 @@ class LilyLeveling(commands.Cog):
         )
 
 
+    @app_permission(command_name="leveling_management")
     @level_roles.command( name="remove", description="Remove a role from the leveling rewards")
     @app_commands.describe(role="The role to remove")
-    @app_permission(command_name="leveling_management")
     async def level_roles_remove(
         self,
         interaction: discord.Interaction,

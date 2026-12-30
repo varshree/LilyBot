@@ -29,8 +29,6 @@ class LilyManagement(commands.Cog):
         self.loa_group = LoaCommands()
         self.rank_group = RankCommands()
         self.quota_group = QuotaCommands()
-        self.dev_group = DevCommands()
-        self.staff_role_group = StaffRoleCommands()
 
 
     @property
@@ -40,9 +38,7 @@ class LilyManagement(commands.Cog):
             self.infraction_group,
             self.loa_group,
             self.rank_group,
-            self.quota_group,
-            self.dev_group,
-            self.staff_role_group,
+            self.quota_group
         )
 
     async def cog_load(self) -> None:
@@ -183,16 +179,16 @@ class LilyManagement(commands.Cog):
     async def staff(self, ctx: commands.Context):
         pass
 
+    @permission(command_name="staff_data", category="management")
     @staff.command(name="data")
-    @permission(command_name="staff_data")
     async def staff_data(self, ctx: commands.Context, user: discord.Member | discord.User | None = None):
         if not user:
             user = ctx.author
         await controller.fetch_staff_detail(ctx, user)
 
 
+    @permission(command_name="staff_list", category="management")
     @staff.command(name="list")
-    @permission(command_name="staff_list")
     async def staff_list(self, ctx: commands.Context):
         await controller.fetch_all_staffs(ctx=ctx)
 

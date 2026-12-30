@@ -15,6 +15,7 @@ class ApplicationCommands(app_commands.Group):
         self.add_command(WaveCommands())
 
     @app_permission(
+        category="applications",
         command_name="application_management",
         permissions={"manage_guild"},
     )
@@ -31,6 +32,7 @@ class ApplicationCommands(app_commands.Group):
         await controller.set_active(interaction, application, active)
 
     @app_permission(
+        category="applications",
         command_name="application_management",
         permissions={"manage_guild"},
     )
@@ -40,7 +42,7 @@ class ApplicationCommands(app_commands.Group):
     async def invalidate(self, interaction: Interaction, application: int):
         await controller.application_invalidate(interaction, application)
 
-    @app_permission(command_name="application_flush", restrict=True)
+    @app_permission(command_name="application_flush", restrict=True, category="applications")
     @app_commands.command(
         name="flush",
         description="Developer Only Utility for flushing all applications",
@@ -54,7 +56,7 @@ class ApplicationCommands(app_commands.Group):
         await controller.flush_submission(interaction, application, wave)
 
 
-    @app_permission(command_name="application_dashboard")
+    @app_permission(command_name="application_dashboard", category="applications")
     @app_commands.command(
         name="dashboard",
         description="Open the application panel to setup"
@@ -70,6 +72,7 @@ class ApplicationCommands(app_commands.Group):
     @app_permission(
         command_name="application_management",
         permissions={"manage_guild"},
+        category="applications"
     )
     @app_commands.command(name="send", description="Send an application view")
     @app_commands.describe(

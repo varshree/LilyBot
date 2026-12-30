@@ -19,6 +19,7 @@ class ApplicantCommands(app_commands.Group):
         )
 
     @app_permission(
+        category="applications",
         command_name="applicant_block_unblock",
         permissions={"kick_members", "ban_members"},
         match="any",
@@ -32,6 +33,7 @@ class ApplicantCommands(app_commands.Group):
         await controller.update_applicant(interaction, member.id, "block", reason)
 
     @app_permission(
+        category="applications",
         command_name="applicant_block_unblock",
         permissions={"kick_members", "ban_members"},
         match="any",
@@ -45,6 +47,7 @@ class ApplicantCommands(app_commands.Group):
         await controller.update_applicant(interaction, member.id, "unblock", reason)
 
     @app_permission(
+        category="applications",
         command_name="application_management",
         permissions={"manage_guild"},
     )
@@ -63,6 +66,7 @@ class ApplicantCommands(app_commands.Group):
         await controller.applicant_entry_delete(interaction, member, application)
 
     @app_permission(
+        category="applications",
         command_name="application_staff",
         permissions={"moderate_members"},
     )

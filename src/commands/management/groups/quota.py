@@ -16,29 +16,31 @@ class QuotaCommands(app_commands.Group):
     def __init__(self):
         super().__init__(name="quota", description="Quota management commands")
 
+    @app_permission(command_name="quota_check", permissions={"moderate_members"}, category="management.quota")
     @app_commands.command(name="check", description="Check quota for a given staff")
-    @app_permission(command_name="quota_check", permissions={"moderate_members"})
     @app_commands.guild_only()
     async def check(self, interaction: discord.Interaction, staff: discord.Member | None = None):
         staff_member = staff or interaction.user
         await controller.check_staff_quota(interaction, staff_member)
 
-    @app_commands.command(name="evaluate", description="Evaluates Staff quota and updates the results")
     @app_permission(
-        command_name="quota_evaluate",
-        permissions={"kick_members", "ban_members", "manage_guild"},
-        match="any",
+            command_name="quota_evaluate",
+            permissions={"kick_members", "ban_members", "manage_guild"},
+            match="any",
+            category="management.quota"
     )
+    @app_commands.command(name="evaluate", description="Evaluates Staff quota and updates the results")
     @app_commands.guild_only()
     async def evaluate(self, interaction: discord.Interaction, role: discord.Role):
         await controller.evaluate_staff_quota(interaction, role)
 
-    @app_commands.command(name="manage", description="Manage staff quotas on your server")
     @app_permission(
         command_name="quota_manage",
         permissions={"manage_guild"},
-        match="all"
+        match="all", 
+        category="management.quota"
     )
+    @app_commands.command(name="manage", description="Manage staff quotas on your server [Access to dashboard]")
     @app_commands.guild_only()
     async def quota_manage(self, interaction: discord.Interaction):
         assert interaction.guild is not None

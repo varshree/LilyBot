@@ -180,13 +180,15 @@ class LilyUtility(commands.Cog):
         if message.guild is None:
             return
 
+        assert isinstance(message.author, discord.Member)
         await bot.get_db.update_user(
             member_id=message.author.id,
             guild_id=message.guild.id,
             name=message.author.name,
             display_name=message.author.display_name,
             avatar_url=message.author.display_avatar.url,
-            avatar_decoration_url=message.author.avatar_decoration.url if message.author.avatar_decoration else None
+            avatar_decoration_url=message.author.avatar_decoration.url if message.author.avatar_decoration else None,
+            banner_url=message.author.display_banner.url if message.author.display_banner else None
         )
 
     @commands.Cog.listener()
@@ -212,9 +214,14 @@ class LilyUtility(commands.Cog):
         current = current.lower()
 
         return [
-            app_commands.Choice(name=command.replace("_", " ").title(), value=command)
-            for command in registered_permissions
-            if current in command.lower()
+            app_commands.Choice(
+                name=f"{metadata['name']} — {category}",
+                value=command_id,
+            )
+            for category, commands in registered_permissions.items()
+            for command_id, metadata in commands.items()
+            if current in command_id.lower()
+            or current in metadata["name"].lower()
         ][:25]
 
     set = app_commands.Group(
@@ -242,6 +249,7 @@ class LilyUtility(commands.Cog):
         description="Afk Utilities"
     )
 
+    @permission(command_name="timezone_group", category="timezone")
     @commands.hybrid_group(name="timezone", description="Timezone utility commands", aliases=["tz"])
     async def timezone(self, ctx: commands.Context):
         if ctx.invoked_subcommand is None:
@@ -255,9 +263,9 @@ class LilyUtility(commands.Cog):
         else:
             await ctx.reply(str(user.id))
         
+    @permission(command_name="purge", category="moderation")
     @commands.hybrid_command(name='purge', description="Purge messages with a specified amount")
     @commands.cooldown(1, 10.0, commands.BucketType.user)
-    @permission(command_name="purge")
     async def purge(
         self,
         ctx: commands.Context,
@@ -326,9 +334,9 @@ class LilyUtility(commands.Cog):
             )
         )
 
+    @permission(command_name="role", category="roles")
     @commands.hybrid_command(name='role', description="Assigns/Removes a specified role from the user (not case-sensitive)")
     @commands.cooldown(rate=5, per=1, type = commands.BucketType.user)
-    @permission(command_name="role")
     async def role(
         self,
         ctx: commands.Context,
@@ -427,7 +435,7 @@ class LilyUtility(commands.Cog):
         await interaction.response.send_modal(RoleCustomizeModal(role))
 
 
-    @app_permission(command_name="set_rolecustomize")
+    @app_permission(command_name="set_rolecustomize", category="roles")
     @set.command(name="rolecustomize", description="Allows a person to customize a role without manage roles")
     async def set_role_customize(self, interaction: discord.Interaction, member: discord.Member, role: discord.Role):
         if interaction.guild is None:
@@ -443,7 +451,7 @@ class LilyUtility(commands.Cog):
         await interaction.response.send_message(embed=simple_embed(f"Successfully added customizable entry for {member.mention} with {role.mention}"), ephemeral=True)
         await member.send(f"Hey, You can now customize {role.name} (dev_id: {role.id}) in {interaction.guild.name}.  Use `/customize role` to see what happens!")
 
-    @app_permission(command_name="remove_rolecustomize")
+    @app_permission(command_name="remove_rolecustomize", category="roles")
     @remove.command(name="rolecustomize", description="Removes a person from customizing a role without manage roles")
     async def remove_role_customize(self, interaction: discord.Interaction, member: discord.Member, role: discord.Role):
         if interaction.guild is None:
@@ -458,9 +466,9 @@ class LilyUtility(commands.Cog):
         await interaction.response.send_message(embed=simple_embed(f"Successfully removed customizable entry for {role.mention} assigned to {member.mention}"), ephemeral=True)
         await member.send(f"Hey, You can no longer customize {role.name} (dev_id: {role.id}) in {interaction.guild.name}.")
 
+    @app_permission(command_name="edit_profile", category="customization", restrict=True)
     @customize.command(name='bot', description='Customize the bot for this server (visually)')
     @app_commands.checks.cooldown(1, 5.0)
-    @app_permission(command_name="edit_profile", restrict=True)
     async def edit_profile(self, interaction: discord.Interaction):
         await interaction.response.send_modal(CustomizeBotModal())
 
@@ -505,7 +513,7 @@ class LilyUtility(commands.Cog):
 
         await interaction.response.send_message(embed=embed)
     
-    @app_permission(command_name="set_channel")
+    @app_permission(command_name="set_channel", category="configuration")
     @set.command(name="channel", description="Creates an embed based on JSON config and sends it to a specific channel")
     async def assign_channel(self, interaction: discord.Interaction, type: ChannelEnum, channel: discord.TextChannel):
         if interaction.guild is None:
@@ -517,9 +525,9 @@ class LilyUtility(commands.Cog):
 
         await interaction.response.send_message(embed=simple_embed(f"Successfully assigned `{type.value.title()}` for {channel.mention}"))
 
+    @app_permission(command_name="set_notifiers", category="configuration")
     @set.command(name="notifiers", description="Creates a notifier (webhook) when an value updates")
     @app_commands.checks.cooldown(1, 20.0)
-    @app_permission(command_name="set_notifiers")
     @app_commands.choices(type=[
         app_commands.Choice(name="Daily MS Leaderboard", value="daily_ms_leaderboard"),
         app_commands.Choice(name="Weekly MS Leaderboard", value="weekly_ms_leaderboard"),
@@ -559,12 +567,12 @@ class LilyUtility(commands.Cog):
             await interaction.response.send_message(embed=simple_embed(f"Successfully assigned a webhook to listen `{notifier_type}`"), ephemeral=True)
 
 
-    @app_commands.guild_only()
-    @app_permission(command_name="set_permission")
+    @app_permission(command_name="set_permission", category="configuration")
     @set.command(
         name="app_permission",
         description="Allocates app_permission to a role for a command"
     )
+    @app_commands.guild_only()
     @app_commands.autocomplete(command=command_autocomplete)
     async def set_permission(
         self,
@@ -587,7 +595,7 @@ class LilyUtility(commands.Cog):
             )
         )
         
-    @app_permission(command_name="permissions")
+    @app_permission(command_name="permissions", category="configuration")
     @app_commands.command(name="permissions", description="List out permissions that a role has")
     async def permissions(self, interaction: discord.Interaction, role: discord.Role):
         if interaction.guild is None:
@@ -616,7 +624,7 @@ class LilyUtility(commands.Cog):
             embed=discord.Embed(title="Permissions", description=", ".join(sorted(permissions)), color=16777215)
         )
 
-    @app_permission(command_name="set_prefix")
+    @app_permission(command_name="set_prefix", category="configuration")
     @set.command(name="prefix", description="Change prefix of the bot")
     async def set_prefix(self, interaction: discord.Interaction, prefix: str):
         if interaction.guild is None:
@@ -628,7 +636,7 @@ class LilyUtility(commands.Cog):
 
         await interaction.response.send_message(embed=simple_embed(f"Successfully assigned **{prefix}** as prefix"))
 
-    @app_permission(command_name="configure_role")
+    @app_permission(command_name="configure_role", category="roles")
     @configure.command(name="role", description="Configure some attributes of the role")
     @app_commands.guild_only()
     async def configure_role(self, interaction: discord.Interaction, role: discord.Role):
@@ -637,8 +645,8 @@ class LilyUtility(commands.Cog):
         role_config = await bot_db.get_role_configuration(interaction.guild.id, role.id)
         await interaction.response.send_modal(RoleCustomizationModal(role.id, self.bot.db, role.name, role_config))
 
+    @app_permission(command_name="nick", category="moderation")
     @app_commands.command(name="nick", description="Set a nickname for a member")
-    @app_permission(command_name="nick")
     async def set_nickname(
         self,
         interaction: discord.Interaction,
@@ -667,7 +675,7 @@ class LilyUtility(commands.Cog):
             )
         )
 
-    @permission(command_name="nick")
+    @permission(command_name="nick", category="moderation")
     @commands.command(name="nick", aliases=["nickname"])
     async def nick(
         self,
@@ -732,7 +740,7 @@ class LilyUtility(commands.Cog):
         
         await interaction.response.send_message(embed=embed, ephemeral=True)
         
-    @permission(command_name="sync", restrict=True)
+    @permission(command_name="sync", category="developer", restrict=True)
     @commands.command(name="sync")
     async def sync(self, ctx: commands.Context):
         if ctx.guild is None:
@@ -756,6 +764,7 @@ class LilyUtility(commands.Cog):
     async def _avatar(self, ctx: commands.Context, member: discord.Member | None):
         await ctx.reply(view=Avatar(member or ctx.author))
 
+    @permission(command_name="timezone_get", category="timezone")
     @timezone.command(name="get", description="Get a timezone of a user")
     async def get_timezone(
         self,
@@ -837,6 +846,7 @@ class LilyUtility(commands.Cog):
                 for tz in matches[:25]
             ]
 
+    @permission(command_name="timezone_set", category="timezone")
     @timezone.command(name="set", description="Assign your own timezone")
     @app_commands.autocomplete(timezone=timezone_autocomplete)
     async def set_timezone(
@@ -925,7 +935,7 @@ class LilyUtility(commands.Cog):
                 )
             )
 
-    @permission(command_name="afk_set")
+    @permission(command_name="afk_set", category="afk")
     @commands.command(name="afk", description="Set an afk status")
     async def setafk(self, ctx: commands.Context, *, reason: str = "AFK"):
         try:
@@ -961,7 +971,7 @@ class LilyUtility(commands.Cog):
         except Exception:
             logger.exception("Failed to set AFK for user %s", ctx.author.id)
 
-    @app_permission(command_name = "afk clear")
+    @app_permission(command_name="afk clear", category="afk")
     @afk.command(name = "clear", description="Clear an AFK for an user")
     async def clear_afk(self, interaction: discord.Interaction, member: discord.Member):
         bot_db: BotGlobalsDatabaseAccess = self.bot.db
@@ -1138,7 +1148,7 @@ class LilyUtility(commands.Cog):
             )
 
 
-    @permission(command_name="remaind")
+    @permission(command_name="remaind", category="utility")
     @commands.hybrid_command(name="remind", description="Create a bot remainder which reminds you")
     async def create_remainder(self, ctx: commands.Context, duration: str, *, content: str = "A reminder"):
         try:
@@ -1202,7 +1212,7 @@ class LilyUtility(commands.Cog):
             logger.exception("Failed to execute remind function")
 
 
-    @permission(command_name="tag", restrict=True)
+    @permission(command_name="tag", category="tags", restrict=True)
     @commands.command(name="tag", description="Expand a tag", aliases=["t"])
     async def tag(self, ctx: commands.Context, tag: str):
         bot_db: BotGlobalsDatabaseAccess = ctx.bot.db
@@ -1217,7 +1227,7 @@ class LilyUtility(commands.Cog):
 
         await ctx.send(found.content, allowed_mentions=discord.AllowedMentions.none())
 
-    @permission(command_name="tag", restrict=True)
+    @permission(command_name="tag", category="tags", restrict=True)
     @commands.command(name="tagnew", description="Add a new tag", aliases=["tn"])
     async def tag_add(
         self,
@@ -1270,7 +1280,7 @@ class LilyUtility(commands.Cog):
             return await ctx.send(str(e))
         await ctx.send(f"Tag `{created.name}` created.")
 
-    @permission(command_name="tag", restrict=True)
+    @permission(command_name="tag", category="tags", restrict=True)
     @commands.command(name="tagedit", description="Edit a new tag", aliases=["te"])
     async def tag_edit(self, ctx: commands.Context, tag: str, *, content: str):
         bot_db: BotGlobalsDatabaseAccess = ctx.bot.db
@@ -1289,7 +1299,7 @@ class LilyUtility(commands.Cog):
             return await ctx.send(str(e))
         await ctx.send(f"Tag `{found.name}` updated.")
 
-    @permission(command_name="tag", restrict=True)
+    @permission(command_name="tag", category="tags", restrict=True)
     @commands.command(name="tagdelete", description="Delete a tag", aliases=["td"])
     async def tag_delete(self, ctx: commands.Context, tag: str):
         bot_db: BotGlobalsDatabaseAccess = ctx.bot.db

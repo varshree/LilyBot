@@ -5,7 +5,9 @@ from discord import app_commands, Interaction
 from functools import wraps
 from ...database.integrations.bot_globals import BotGlobalsDatabaseAccess
 from src.core.utils.embeds.sLilyEmbed import simple_embed
-from typing import Optional, TYPE_CHECKING, Set, cast, Final, Collection, Literal, List, Dict
+from typing import Optional, TYPE_CHECKING, cast, Final, Collection, Literal, List, TypedDict, TypeVar
+
+T = TypeVar("T")
 
 if TYPE_CHECKING:
     from lily import Lily
@@ -20,8 +22,48 @@ super_users: Final = (
     999309816914792630,
 )
 
-registered_permissions: dict[str, set[str]] = {}
+class PermissionMetadata(TypedDict):
+    name: str
+    description: str
+    permissions: list[str]
+    match: Literal["any", "all"]
+    restrict: bool
 
+
+registered_permissions: dict[str, dict[str, PermissionMetadata]] = {}
+
+def assignable_permissions() -> set[str]:
+    return {
+        meta["name"]
+        for items in registered_permissions.values()
+        for meta in items.values()
+        if not meta["restrict"]
+    }
+
+def _register(
+    key: str,
+    category: str,
+    func: object,
+    permissions: Collection[str],
+    match: Literal["any", "all"],
+    restrict: bool,
+) -> None:
+    if isinstance(func, commands.Command):
+        description = func.description or func.short_doc
+    elif isinstance(func, app_commands.Command):
+        description = func.description
+    elif isinstance(func, (app_commands.Command, app_commands.ContextMenu)):
+        description = getattr(func, "description", "")
+    else:
+        raise TypeError(f"{key}: put the permission decorator above the command decorator")
+
+    registered_permissions.setdefault(category, {})[key] = {
+        "name": key,
+        "description": description,
+        "permissions": sorted(permissions),
+        "match": match,
+        "restrict": restrict,
+    }
 
 def permission(
     command_name: str,
@@ -38,9 +80,8 @@ def permission(
             f"Invalid discord permission(s): {', '.join(sorted(invalid))}"
         )
 
-    registered_permissions.setdefault(category, set()).add(command_name)
-
-    def decorator(func):
+    def decorator(func: T) -> T:
+        _register(command_name, category, func, required_perms, match, restrict)
         async def predicate(ctx: commands.Context):
             if ctx.guild is None:
                 return False
@@ -122,8 +163,6 @@ def app_permission(
             f"Invalid discord permission(s): {', '.join(sorted(invalid))}"
         )
 
-    registered_permissions.setdefault(category, set()).add(command_name)
-
     async def predicate(interaction: Interaction):
         if interaction.guild is None:
             return False
@@ -186,7 +225,11 @@ def app_permission(
 
         raise app_commands.CheckFailure(message)
 
-    return app_commands.check(predicate)
+    def decorator(func: T) -> T:
+        _register(command_name, category, func, required_perms, match, restrict)
+        return app_commands.check(predicate)(func)
+
+    return decorator
 
 
 def has_permission(
@@ -324,8 +367,14 @@ def has_permission_non_context(
     return all(results) if match == "all" else any(results)
 
 
-def view_permission(command_name: str, category: str = "uncategorized"):
-    registered_permissions.setdefault(category, set()).add(command_name)
+def view_permission(command_name: str, category: str = "uncategorized", description: str = ""):
+    registered_permissions.setdefault(category, {}).setdefault(command_name, {
+        "name": command_name,
+        "description": description,
+        "permissions": [],
+        "match": "all",
+        "restrict": False,
+    })
 
     def decorator(func):
         @wraps(func)

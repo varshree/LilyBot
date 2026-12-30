@@ -15,14 +15,15 @@ class CaseCommands(app_commands.Group):
     def __init__(self):
         super().__init__(name="case", description="Case management commands")
 
+    @app_permission(
+        command_name="case_list",
+        permissions={"moderate_members", "kick_members", "ban_members"},
+        match="any",
+        category="moderation.case"
+    )
     @app_commands.command(name='list', description='Checks case logs for a particular user')
     @app_commands.describe(
         member="The user whose cases you want to see (defaults to you)"
-    )
-    @app_permission(
-        command_name="modlogs",
-        permissions={"moderate_members", "kick_members", "ban_members"},
-        match="any",
     )
     async def list(
         self,
