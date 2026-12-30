@@ -10,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-const userName = (u: DiscordUserRef) => u.global_name ?? u.username;
+const userName = (u: DiscordUserRef) => u.global_name || u.username || u.id;
 const formatDate = (t: string | null) =>
   t ? dateFormat.format(new Date(t)) : "Unknown date";
 
@@ -19,7 +19,9 @@ function User({ user, size }: { user: DiscordUserRef; size: string }) {
     <div className="flex min-w-0 items-center gap-2.5">
       <Avatar className={`shrink-0 ${size}`}>
         <AvatarImage src={user.avatar_url ?? undefined} alt="" />
-        <AvatarFallback>{userName(user).charAt(0)}</AvatarFallback>
+        <AvatarFallback>
+          {userName(user).charAt(0).toUpperCase()}
+        </AvatarFallback>
       </Avatar>
       <span className="truncate">{userName(user)}</span>
     </div>

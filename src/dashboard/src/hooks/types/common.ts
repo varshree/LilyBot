@@ -9,7 +9,7 @@ export type Pagination = {
 
 export type DiscordUserRef = {
   id: string;
-  username: string;
+  username: string | null;
   global_name?: string | null;
   avatar_url: string | null;
 };

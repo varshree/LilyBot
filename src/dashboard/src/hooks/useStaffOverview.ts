@@ -6,6 +6,8 @@ import type {
   StaffOverviewData,
   StaffProfileData,
   StaffQuotaData,
+  StaffInfractionsResponse,
+  ModStatsData,
 } from "./types";
 
 export function useStaffOverview(guildId: string | undefined) {
@@ -41,6 +43,37 @@ export function useStaffQuota(guildId: string, userId: string) {
         `/guild/${guildId}/staff/${userId}/quota?history_limit=10`,
         signal,
       ),
+    staleTime: 60_000,
+  });
+}
+
+export function useStaffInfractions(
+  guildId: string,
+  userId: string,
+  page = 1,
+  pageSize = 10,
+) {
+  return useQuery({
+    queryKey: ["staff-infractions", guildId, userId, page, pageSize],
+    queryFn: ({ signal }) =>
+      apiGet<StaffInfractionsResponse>(
+        `/guild/${guildId}/staff/${userId}/infractions?page=${page}&page_size=${pageSize}`,
+        signal,
+      ),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === guildId &&
+      previousQuery?.queryKey[2] === userId
+        ? previous
+        : undefined,
+    staleTime: 60_000,
+  });
+}
+
+export function useStaffModStats(guildId: string, userId: string) {
+  return useQuery({
+    queryKey: ["staff-mod-stats", guildId, userId],
+    queryFn: ({ signal }) =>
+      apiGet<ModStatsData>(`/guild/${guildId}/staff/${userId}/ms`, signal),
     staleTime: 60_000,
   });
 }

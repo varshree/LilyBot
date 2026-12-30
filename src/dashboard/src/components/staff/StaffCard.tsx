@@ -98,7 +98,9 @@ export default function StaffCard({
           side={side}
           aria-describedby={undefined}
           className={`gap-0 overflow-y-auto p-0 ${
-            side === "bottom" ? "max-h-[85dvh] rounded-t-2xl" : ""
+            side === "bottom"
+              ? "data-[side=bottom]:h-dvh max-h-dvh rounded-none"
+              : "data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
           }`}
         >
           <SheetTitle className="sr-only">{name}’s profile</SheetTitle>

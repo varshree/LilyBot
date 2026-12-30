@@ -14,6 +14,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useStaffMember } from "@/hooks/useStaffOverview";
+import StaffInfractions from "./StaffInfractions";
+import StaffModStats from "./StaffModStats";
 import StaffQuota from "./StaffQuota";
 
 const PILL =
@@ -121,19 +123,13 @@ export default function StaffProfile({
           </Badge>
         </TabsContent>
         {can?.mod_stats && (
-          <TabsContent
-            value="mod_stats"
-            className="pt-2 text-center text-(--color-text-secondary)"
-          >
-            Coming soon
+          <TabsContent value="mod_stats" className="min-w-0 pt-2">
+            <StaffModStats guildId={guildId} userId={userId} />
           </TabsContent>
         )}
         {can?.infraction_show && (
-          <TabsContent
-            value="infractions"
-            className="pt-2 text-center text-(--color-text-secondary)"
-          >
-            Coming soon
+          <TabsContent value="infractions" className="min-w-0 pt-2">
+            <StaffInfractions guildId={guildId} userId={userId} />
           </TabsContent>
         )}
         {can?.quota_history && (

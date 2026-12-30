@@ -24,6 +24,8 @@ import {
   TrendUpIcon,
   UserMinusIcon,
   WarningIcon,
+  ShieldCheckIcon,
+  FlowerIcon,
   type Icon,
 } from "@phosphor-icons/react";
 
@@ -58,8 +60,7 @@ const active =
 
 const item = `${interactive} ${active} h-10! gap-2.5! rounded-xl! px-2.5! text-[0.95rem]! [&_svg]:size-[1.125rem]! max-md:h-11! max-md:text-base!`;
 
-const subItem = `${interactive} ${active} h-9! translate-x-0! rounded-xl! pl-[2.375rem]! text-[0.95rem]! max-md:h-10!`;
-
+const subItem = `${interactive} ${active} h-9! translate-x-0! gap-2.5! rounded-xl! pl-[2.375rem]! text-[0.95rem]! [&>svg]:size-4! [&>svg]:text-current! max-md:h-10!`;
 const NAV_ICONS: Record<string, Icon> = {
   "squares-four": SquaresFourIcon,
   gear: GearIcon,
@@ -85,6 +86,8 @@ const NAV_ICONS: Record<string, Icon> = {
   palette: PaletteIcon,
   "sliders-horizontal": SlidersHorizontalIcon,
   key: KeyIcon,
+  "shield-check": ShieldCheckIcon,
+  flower: FlowerIcon,
 };
 
 function bannerUrl({ id, banner }: Guild) {
@@ -198,19 +201,26 @@ export default function DashboardSidebar({
 
                     <CollapsibleContent>
                       <SidebarMenuSub className="mx-0 translate-x-0 gap-0.5 border-l-0 px-0 pt-0.5">
-                        {entry.children.map((child) => (
-                          <SidebarMenuSubItem key={child.id}>
-                            <SidebarMenuSubButton
-                              className={subItem}
-                              isActive={pathname === child.path}
-                              render={
-                                <Link to={child.path} onClick={closeMobile} />
-                              }
-                            >
-                              <span>{child.label}</span>
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        ))}
+                        {entry.children.map((child) => {
+                          const ChildIcon = NAV_ICONS[child.icon];
+                          return (
+                            <SidebarMenuSubItem key={child.id}>
+                              <SidebarMenuSubButton
+                                className={subItem}
+                                isActive={pathname === child.path}
+                                render={
+                                  <Link
+                                    to={child.path!}
+                                    onClick={closeMobile}
+                                  />
+                                }
+                              >
+                                {ChildIcon && <ChildIcon />}
+                                <span>{child.label}</span>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          );
+                        })}
                       </SidebarMenuSub>
                     </CollapsibleContent>
                   </Collapsible>

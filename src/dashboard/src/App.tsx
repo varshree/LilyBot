@@ -106,6 +106,16 @@ const Quotas = lazy(() => import("./pages/dashboard/staff/Quotas"));
 const GuildCases = lazy(
   () => import("./pages/dashboard/moderation/GuildCases"),
 );
+const CommandPermissions = lazy(
+  () => import("./pages/dashboard/CommandPermissions"),
+);
+
+const TicketPanelPage = lazy(
+  () => import("./pages/dashboard/tickets/TicketConfigure"),
+);
+const TicketPanels = lazy(
+  () => import("./pages/dashboard/tickets/TicketPanels"),
+);
 
 const load = (key: string, page: ReactNode, fallback = <PageSkeleton />) => (
   <Suspense key={key} fallback={fallback}>
@@ -163,6 +173,13 @@ export default function App() {
           <Route index element={<WIP title="Server Overview" />} />
 
           <Route path="cases" element={load("guild_cases", <GuildCases />)} />
+          <Route path="ticket">
+            <Route index element={load("ticket_panels", <TicketPanels />)} />
+            <Route
+              path=":viewId"
+              element={load("ticket_panel_page", <TicketPanelPage />)}
+            />
+          </Route>
 
           <Route
             path="moderation"
@@ -179,6 +196,10 @@ export default function App() {
             />
             <Route path="quota" element={load("quotas", <Quotas />)} />
           </Route>
+          <Route
+            path="permissions"
+            element={load("permissions", <CommandPermissions />)}
+          />
 
           <Route path="*" element={<WIP title="Coming soon" />} />
         </Route>

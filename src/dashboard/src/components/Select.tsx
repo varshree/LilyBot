@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 export interface SelectOption {
   value: string;
   label: string;
+  description?: string;
   icon?: ReactNode;
 }
 
@@ -13,6 +14,7 @@ interface SelectProps {
   options: SelectOption[];
   value?: string;
   defaultValue?: string;
+  placeholder?: string;
   onValueChange?: (value: string) => void;
   disabled?: boolean;
   className?: string;
@@ -23,6 +25,7 @@ export default function Select({
   options,
   onValueChange,
   className,
+  placeholder,
   "aria-label": ariaLabel,
   ...props
 }: SelectProps) {
@@ -74,7 +77,7 @@ export default function Select({
         >
           <BaseSelect.Popup
             className={cn(
-              "min-w-[max(var(--anchor-width),10rem)] origin-(--transform-origin) rounded-xl border border-(--color-border) bg-(--color-surface) p-1 font-(family-name:--font-body) text-(--color-text-primary) shadow-[0_8px_24px_rgb(0_0_0/0.25)] outline-none",
+              "min-w-[max(var(--anchor-width),10rem)] max-w-[max(var(--anchor-width),18rem)] origin-(--transform-origin) rounded-xl border border-(--color-border) bg-(--color-surface) p-1 font-(family-name:--font-body) text-(--color-text-primary) shadow-[0_8px_24px_rgb(0_0_0/0.25)] outline-none",
               "transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
             )}
           >
@@ -86,7 +89,16 @@ export default function Select({
                   className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[0.95rem] outline-none select-none data-highlighted:bg-(--btn-secondary-bg)"
                 >
                   {option.icon}
-                  <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                  <span className="min-w-0">
+                    <BaseSelect.ItemText className="block">
+                      {option.label}
+                    </BaseSelect.ItemText>
+                    {option.description && (
+                      <span className="block text-xs leading-snug text-(--color-text-secondary)">
+                        {option.description}
+                      </span>
+                    )}
+                  </span>
                 </BaseSelect.Item>
               ))}
             </BaseSelect.List>

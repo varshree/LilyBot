@@ -8,3 +8,4 @@ export * from "./overview";
 export * from "./dashboard";
 export * from "./roles";
 export * from "./authUser";
+export * from "./commands";

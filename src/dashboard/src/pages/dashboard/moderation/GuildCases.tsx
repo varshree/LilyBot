@@ -25,6 +25,8 @@ function Person({
   user: GuildCase["moderator"];
   showId?: boolean;
 }) {
+  const name = user.global_name || user.username || user.id;
+
   return (
     <div className="flex min-w-0 items-center gap-2">
       {user.avatar_url ? (
@@ -38,11 +40,11 @@ function Person({
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--color-accent-light) font-semibold"
         >
-          {user.username.charAt(0).toUpperCase()}
+          {name.charAt(0).toUpperCase()}
         </div>
       )}
       <div className="min-w-0 leading-tight">
-        <p className="truncate font-medium">{user.username}</p>
+        <p className="truncate font-medium">{name}</p>
         {showId && (
           <p className="truncate text-xs text-(--color-text-secondary)">
             {user.id}

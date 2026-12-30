@@ -10,10 +10,11 @@ import { cn } from "@/lib/utils";
 
 export type ButtonVariant = "primary" | "secondary";
 export type ButtonSize = "md" | "sm";
+export type ButtonShape = "rounded" | "pill";
 
 const buttonVariants = cva(
   [
-    "group inline-flex cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full border",
+    "group inline-flex cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap border",
     "font-(family-name:--font-body) font-medium no-underline",
     "[&>svg]:size-[1em] [&>svg]:opacity-60",
     "[transition:translate_.15s_ease,scale_.15s_ease,box-shadow_.2s_ease,background-color_.2s_ease,filter_.2s_ease]",
@@ -35,16 +36,25 @@ const buttonVariants = cva(
         md: "min-h-11 px-8 text-[0.95rem] leading-none",
         sm: "min-h-9 px-5 text-sm leading-none",
       },
+      shape: {
+        rounded: "rounded-lg",
+        pill: "rounded-full",
+      },
     },
+    compoundVariants: [
+      { shape: "rounded", size: "md", class: "px-6" },
+      { shape: "rounded", size: "sm", class: "px-4" },
+    ],
   },
 );
 
 interface CommonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  shape?: ButtonShape;
   icon?: ReactNode;
   className?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 type ButtonAsButton = CommonProps &
@@ -62,12 +72,13 @@ const isExternal = (href: string) => /^(https?:)?\/\//.test(href);
 export default function Button({
   variant = "primary",
   size = "md",
+  shape = "pill",
   icon,
   className,
   children,
   ...props
 }: ButtonProps) {
-  const classes = cn(buttonVariants({ variant, size }), className);
+  const classes = cn(buttonVariants({ variant, size, shape }), className);
   const content = (
     <>
       {icon && (

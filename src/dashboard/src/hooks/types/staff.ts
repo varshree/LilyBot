@@ -108,3 +108,49 @@ export type HistoryFilters = {
 };
 
 export type RankHistoryResponse = Pagination & { items: RankUpdate[] };
+
+export type StaffInfraction = {
+  id: number;
+  issued_to: DiscordUserRef;
+  issued_by: DiscordUserRef | null;
+  reason: string | null;
+  type: string;
+  date: string | null;
+  expiry_date: string | null;
+  is_expired: boolean;
+};
+
+export type StaffInfractionsResponse = Pagination & {
+  items: StaffInfraction[];
+  can_view_issuer: boolean;
+  summary?: {
+    active: number;
+    expired: number;
+    by_type: Record<string, number>;
+  };
+};
+
+export type ModPeriod = "day" | "week" | "month";
+export type ModRange = "today" | "week" | "month" | "total";
+
+export type ModPoint = {
+  label: string;
+  current: number | null;
+  previous: number | null;
+};
+
+export type ModStatsData = {
+  total_logs: number;
+  by_type: Record<string, Record<ModRange, number>>;
+  graphs: {
+    periods: Record<
+      ModPeriod,
+      {
+        current_total: number;
+        previous_total: number;
+        change_pct: number | null;
+        by_type: Record<string, { points: ModPoint[] }>;
+      }
+    >;
+  };
+};
