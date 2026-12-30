@@ -20,8 +20,7 @@ CREATE TABLE IF NOT EXISTS "ticket_views" (
 
     guild_id INTEGER NOT NULL REFERENCES data(guild_id),
     channel_id INTEGER NOT NULL,
-    message_id INTEGER NOT NULL,
-    config_json TEXT NOT NULL,
+    message_id INTEGER NOT NULL, panel_name TEXT,
 
     UNIQUE(guild_id, channel_id, message_id)
 );
@@ -37,7 +36,7 @@ CREATE TABLE IF NOT EXISTS "staff_quota" (
 
     on_quota_passed TEXT,
     on_quota_failed TEXT,
-    check_by TEXT,
+    check_by TEXT, active INTEGER DEFAULT 1,
 
     FOREIGN KEY (guild_id)
         REFERENCES data(guild_id),
@@ -47,7 +46,7 @@ CREATE TABLE IF NOT EXISTS "staff_quota" (
 );
 CREATE TABLE IF NOT EXISTS "members" (
     member_id INTEGER,
-    guild_id INTEGER, avatar_url TEXT, `name` TEXT, timezone TEXT, prefix TEXT,
+    guild_id INTEGER, `name` TEXT, prefix TEXT,
     PRIMARY KEY (member_id, guild_id),
     FOREIGN KEY (guild_id) REFERENCES data(guild_id)
 );
@@ -71,6 +70,9 @@ CREATE TABLE IF NOT EXISTS "leaves" (
     reason     TEXT,
     days       INTEGER,
     issued_by  INTEGER, `started_on` TEXT, `ended_on` TEXT,
+
+    FOREIGN KEY (staff_id, guild_id)
+        REFERENCES staffs(staff_id, guild_id),
 
     FOREIGN KEY (issued_by, guild_id)
         REFERENCES staffs(staff_id, guild_id)
@@ -159,7 +161,7 @@ CREATE TABLE IF NOT EXISTS "staffs" (
     on_loa          INTEGER DEFAULT 0,
     retired         INTEGER DEFAULT 0,
     responsibility  TEXT,
-    avatar_url      TEXT, stale INTEGER DEFAULT 0,
+    stale INTEGER DEFAULT 0,
 
     PRIMARY KEY (staff_id, guild_id),
 
@@ -479,7 +481,7 @@ CREATE TABLE ticket_view_types (
         CHECK (
             json_valid(fields_json)
             AND json_type(fields_json) = 'array'
-        ), `configs` INTEGER DEFAULT 0,
+        ), configs INTEGER NOT NULL DEFAULT 3,
     UNIQUE (view_id, position),
     UNIQUE (view_id, ticket_base_name)
 );
@@ -509,8 +511,7 @@ CREATE TABLE staff_quota_history (
         FOREIGN KEY (guild_id, staff_id)
             REFERENCES members(guild_id, member_id)
     );
-CREATE TABLE `message_template` (`guild_id` INTEGER REFERENCES `data`(`guild_id`), `name` TEXT UNIQUE, `template` TEXT);
-CREATE TABLE IF NOT EXISTS "blocked_users" (
+CREATE TABLE blocked_users (
     guild_id   INTEGER NOT NULL,
     member_id  INTEGER NOT NULL,
     blocked_by INTEGER NOT NULL,
@@ -526,61 +527,6 @@ CREATE TABLE IF NOT EXISTS "blocked_users" (
     FOREIGN KEY (blocked_by, guild_id)
         REFERENCES members(member_id, guild_id)
 );
-CREATE TABLE IF NOT EXISTS "persistent_view" (
-    `guild_id` INTEGER NOT NULL,
-    `member_id` INTEGER NOT NULL,
-    `type` TEXT DEFAULT 'default',
-    `config` TEXT,
-    `channel_id` INTEGER,
-    `message_id` INTEGER,
-    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
-    PRIMARY KEY (`guild_id`, `member_id`, `type`),
-
-    FOREIGN KEY (`guild_id`, `member_id`)
-        REFERENCES `members` (`guild_id`, `member_id`),
-
-    CHECK (`config` IS NULL OR json_valid(`config`))
-);
-CREATE TRIGGER trg_application_close_stash
-AFTER UPDATE OF active ON application
-WHEN OLD.active = 1 AND NEW.active = 0
-BEGIN
-    INSERT INTO application_stash (
-        guild_id, application_id, application_name,
-        submission_id, member_id, wave,
-        group_id, group_name, group_position,
-        question_id, question_label, question_type, question_position,
-        answer_value
-    )
-    SELECT
-        s.guild_id, s.application_id, NEW.name,
-        s.id, s.member_id, s.wave,
-        ans.group_id, g.name, ga.position,
-        ans.question_id, q.label, q.type, gq.position,
-        ans.answer_value
-    FROM application_submissions s
-    JOIN application_submission_answers ans ON ans.submission_id = s.id
-    LEFT JOIN application_questions q ON q.id = ans.question_id
-    LEFT JOIN application_groups g ON g.id = ans.group_id
-    LEFT JOIN application_group_assignments ga
-           ON ga.application_id = s.application_id AND ga.group_id = ans.group_id
-    LEFT JOIN application_group_questions gq
-           ON gq.group_id = ans.group_id AND gq.question_id = ans.question_id
-    WHERE s.application_id = NEW.id
-    ON CONFLICT (submission_id, question_id)
-    DO UPDATE SET answer_value = excluded.answer_value;
-
-    DELETE FROM application_submission_answers
-    WHERE submission_id IN (
-              SELECT id FROM application_submissions WHERE application_id = NEW.id
-          )
-      AND EXISTS (
-              SELECT 1 FROM application_stash st
-              WHERE st.submission_id = application_submission_answers.submission_id
-                AND st.question_id   = application_submission_answers.question_id
-          );
-END;
 CREATE TABLE application_stash (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
 
@@ -606,3 +552,53 @@ CREATE TABLE application_stash (
 
     UNIQUE (submission_id, question_id)
 );
+CREATE TRIGGER trg_application_close_stash
+    AFTER UPDATE OF active ON application
+    WHEN OLD.active = 1 AND NEW.active = 0
+    BEGIN
+        INSERT INTO application_stash (
+            guild_id, application_id, application_name,
+            submission_id, member_id, wave,
+            group_id, group_name, group_position,
+            question_id, question_label, question_type, question_position,
+            answer_value
+        )
+        SELECT
+            s.guild_id, s.application_id, NEW.name,
+            s.id, s.member_id, s.wave,
+            ans.group_id, g.name, ga.position,
+            ans.question_id, q.label, q.type, gq.position,
+            ans.answer_value
+        FROM application_submissions s
+        JOIN application_submission_answers ans ON ans.submission_id = s.id
+        LEFT JOIN application_questions q ON q.id = ans.question_id
+        LEFT JOIN application_groups g ON g.id = ans.group_id
+        LEFT JOIN application_group_assignments ga
+               ON ga.application_id = s.application_id AND ga.group_id = ans.group_id
+        LEFT JOIN application_group_questions gq
+               ON gq.group_id = ans.group_id AND gq.question_id = ans.question_id
+        WHERE s.application_id = NEW.id
+        ON CONFLICT (submission_id, question_id)
+        DO UPDATE SET answer_value = excluded.answer_value;
+    
+        DELETE FROM application_submission_answers
+        WHERE submission_id IN (
+                  SELECT id FROM application_submissions WHERE application_id = NEW.id
+              )
+          AND EXISTS (
+                  SELECT 1 FROM application_stash st
+                  WHERE st.submission_id = application_submission_answers.submission_id
+                    AND st.question_id   = application_submission_answers.question_id
+              );
+    END;
+CREATE TABLE IF NOT EXISTS "users" (
+    user_id INTEGER PRIMARY KEY,
+
+    username TEXT,
+    global_name TEXT,
+    avatar_url TEXT,
+
+    timezone TEXT
+, `avatar_decoration_url` TEXT, `banner_url` TEXT, `unfurl_component` TEXT DEFAULT '{}');
+CREATE UNIQUE INDEX idx_ticket_views_guild_name
+    ON ticket_views (guild_id, panel_name COLLATE NOCASE);
