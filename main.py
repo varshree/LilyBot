@@ -16,8 +16,7 @@ from src.core.backups import ObjectStorageService
 from src.core.bot import set_instance
 from src.core.events.event_dispatcher import dispatcher
 from src.lily import Lily
-
-import src.core.events
+from src.core.events.loader import load_events
 
 
 logging.basicConfig(
@@ -68,6 +67,8 @@ async def lifespan(app: FastAPI):
     bot = Lily(events=dispatcher)
     set_instance(bot=bot)
     app.state.bot = bot
+
+    load_events()
 
     start_backups(app)
     app.state.oauth = create_oauth_client()
