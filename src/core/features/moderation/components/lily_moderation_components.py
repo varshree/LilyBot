@@ -491,7 +491,7 @@ class CaseView(discord.ui.LayoutView):
     async def back_callback(self, interaction: discord.Interaction) -> None:
         await self.case_list_view._refresh_page(interaction, self.case_list_view.page)
 
-    @view_permission(command_name="case_edit")
+    @view_permission(command_name="case_edit", description="edit a moderation case", category="moderation.case")
     async def edit_case_callback(self, interaction: discord.Interaction):
         try:
             if has_app_permission(interaction, command_name="case_edit"):
@@ -660,7 +660,7 @@ class CaseView(discord.ui.LayoutView):
             else:
                 await interaction.followup.send(embed=simple_embed("Something went wrong while fetching proofs.", 'cross'), ephemeral=True)
 
-    @view_permission(command_name="case_delete")
+    @view_permission(command_name="case_delete", description="Delete a moderation case", category="moderation.case")
     async def delete_case_callback(self, interaction: discord.Interaction) -> None:
         try:
             bot = cast("Lily", interaction.client)
