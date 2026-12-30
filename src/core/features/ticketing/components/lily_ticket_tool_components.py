@@ -3,13 +3,11 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence, cast, Any, TYPE_CHECKING, Callable
 import re
 import logging
-import aiohttp
 
 import discord
 from discord.ext import commands
 from discord.ext.commands import MemberConverter
 from datetime import datetime
-from math import ceil
 from contextlib import suppress
 from src.core.configs.bot_details import emoji
 from src.core.database.integrations.models import TicketTypeConfig
@@ -28,6 +26,11 @@ from src.core.database.integrations.models import (
     TicketLog,
     TicketPanel,
     TicketType,
+    TICKET_MODES,
+    TICKET_NAME_VALIDATOR,
+    FIELD_TYPES,
+    TEXT_FIELD_TYPES,
+    DEFAULT_FIELDS
 )
 
 from src.core.utils.embeds.sLilyEmbed import (
@@ -47,6 +50,7 @@ from src.core.database.integrations.models import (
 )
 
 from src.core.utils.lily_utility import fetch_roblox_user
+from src.core.database.integrations.models import TicketSection, TicketViewSummary
 
 from src.core.database.integrations.bot_globals import LilyError
 
@@ -59,25 +63,17 @@ bot = None
 
 
 async def resolve_ticket_roles(bot_db: BotGlobalsDatabaseAccess, guild_id: int, submission_json: dict) -> tuple[set[int], set[int]]:
-    """(ping_roles, higher_staff_roles) as configured right now. Empty if the panel no longer exists."""
     panel_message_id = submission_json.get("message_id")
     if not panel_message_id:
         return set(), set()
 
-    view = await bot_db.get_ticket_view(message_id=panel_message_id, guild_id=guild_id)
-    if view is None:
-        return set(), set()
+    return await bot_db.get_ticket_roles(guild_id, panel_message_id, submission_json["ticket_name_base"])
 
-    ticket_type = view.get_type(submission_json["ticket_name_base"])
-    ping_roles = set(ticket_type.ping_roles) if ticket_type else set()
-
-    return ping_roles, set(view.staff_role_ids)
 
 def _discord_ts(dt: datetime | None, style: str = "f") -> str:
     return f"<t:{int(dt.timestamp())}:{style}>" if dt else "*Unknown*"
 
 
-""" Modals for ticket panel moderation. """
 class MuteModal(discord.ui.Modal):
     duration = discord.ui.Label(
         text="Duration",
@@ -978,7 +974,7 @@ class TicketComponentEmbed(discord.ui.LayoutView):
             )
 
 class TicketModal(discord.ui.Modal):
-    def __init__(self, title: str, ticket: TicketType, view_id: int, message: discord.Message):
+    def __init__(self, title: str, ticket: TicketType, fields: list[dict[str, Any]], view_id: int, message: discord.Message):
         super().__init__(title=title)
 
         if not isinstance(ticket, TicketType):
@@ -990,7 +986,7 @@ class TicketModal(discord.ui.Modal):
         self.converter = MemberConverter()
         self.message = message
 
-        self.fields = self.ticket.fields
+        self.fields = fields
 
         if not isinstance(self.fields, list):
             raise TypeError(f"fields must be a list, got {type(self.fields)}")
@@ -1451,13 +1447,22 @@ class TicketModal(discord.ui.Modal):
             )
             return
 
-        higher_staff_role_ids = ticket_view.staff_role_ids
         logs_channel_id = ticket_view.logging_channel_id
 
         channel_id = self.ticket.channel_id
         ticket_name_base = self.ticket.ticket_base_name
         channel_emoji = self.ticket.channel_emoji or ""
-        ping_roles = self.ticket.ping_roles
+
+        try:
+            higher_staff_role_ids = await bot_db.get_ticket_staff_roles(self.view_id)
+            ping_roles = await bot_db.get_ticket_ping_roles(self.ticket.id)
+        except Exception:
+            logger.exception("TicketModal.on_submit: failed to load roles for panel %s", self.view_id)
+            await interaction.followup.send(
+                embed=simple_embed("Failed to load the ticket configuration due to a database error!", 'cross'),
+                ephemeral=True
+            )
+            return
 
         field_data: List[Dict] = []
 
@@ -1697,7 +1702,7 @@ class TicketModal(discord.ui.Modal):
 class TicketSelectComponent(discord.ui.LayoutView):
     CUSTOM_ID = "ticket_selector_main"
 
-    def __init__(self, panel: TicketPanel | None, ticket_types: Sequence[TicketType]) -> None:
+    def __init__(self, panel: TicketPanel | None, ticket_types: Sequence[TicketSection]) -> None:
         super().__init__(timeout=None)
 
         if not ticket_types:
@@ -1748,10 +1753,11 @@ class TicketSelectComponent(discord.ui.LayoutView):
 
     @classmethod
     async def from_db(cls, bot_db: BotGlobalsDatabaseAccess, view_id: int) -> "TicketSelectComponent":
-        view = await bot_db.get_ticket_view(view_id=view_id)
-        if view is None:
-            raise ValueError(f"Ticket panel {view_id} does not exist.")
-        return cls(view.panel, view.types)
+        sections = await bot_db.get_ticket_sections(view_id)
+        if not sections:
+            raise ValueError(f"Ticket panel {view_id} does not exist or has no ticket types.")
+        return cls(await bot_db.get_ticket_panel(view_id), sections)
+
 
     @classmethod
     def from_config(cls, config: dict) -> "TicketSelectComponent":
@@ -1763,8 +1769,9 @@ class TicketSelectComponent(discord.ui.LayoutView):
             thumbnail_url=(panel_config.get("thumbnail") or {}).get("url"),
         )
         ticket_types = [
-            TicketType(
+            TicketSection(
                 id=0,
+                view_id=0,
                 label=ticket["label"],
                 ticket_base_name=ticket["ticket_base_name"],
                 description=ticket.get("description"),
@@ -1818,7 +1825,7 @@ class TicketSelectComponent(discord.ui.LayoutView):
             )
             return
 
-        ticket = ticket_view.get_type(selected)
+        ticket = await bot_db.get_ticket_type(view_id=ticket_view.id, base_name=selected)
 
         if ticket is None:
             logger.warning(
@@ -1835,6 +1842,7 @@ class TicketSelectComponent(discord.ui.LayoutView):
             modal = TicketModal(
                 title=ticket.label,
                 ticket=ticket,
+                fields=await bot_db.get_ticket_fields(ticket.id),
                 view_id=ticket_view.id,
                 message=interaction.message
             )
@@ -2171,25 +2179,6 @@ class TicketList(discord.ui.LayoutView):
                 interaction.guild.id
             )
 
-# Ticket Dashboard
-       
-TICKET_MODES = {"channel": "Channel", "thread": "Thread"}
-BASE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
-FIELD_TYPES = {
-    "short": ("Short text", "Accepts a short text response."),
-    "long": ("Long text", "Accepts a longer, multi-line text response."),
-    "member": ("Member", "Resolves a Discord member object for member-specific actions."),
-    "roblox_user": ("Roblox User", "Resolves a Roblox user"),
-    "guild_invite": ("Server invite", "Accepts a Discord server invite link."),
-    "file_upload": ("File upload", "Allows users to upload files as attachments."),
-    "role_select": ("Role select", "Allows users to select a role from the server."),
-    "selector": ("Select Options", "Allows users to choose one or more predefined options."),
-    "radio_option": ("Radio Options", "Allows users to select a single option from predefined choices."),
-    "check_box": ("Checkbox", "Allows users to toggle a predefined option on or off.")
-}
-TEXT_FIELD_TYPES = {"short", "long", "member", "guild_invite"}
-DEFAULT_FIELDS = [{"label": "Describe your issue", "type": "long", "length": 500}]
-
 
 def get_db(interaction: discord.Interaction):
     bot_db = cast("Lily", interaction.client).db
@@ -2202,10 +2191,6 @@ async def edit_view(interaction: discord.Interaction, view: discord.ui.LayoutVie
     else:
         await interaction.response.edit_message(view=view, allowed_mentions=discord.AllowedMentions.none())
 
-def page_slice(items: list, page: int, size: int = 5):
-    max_page = max(1, ceil(len(items) / size))
-    page = min(max(1, page), max_page)
-    return items[(page - 1) * size : page * size], page, max_page
 
 def channel_defaults(channel_id: int | None) -> list[discord.SelectDefaultValue]:
     if not channel_id:
@@ -2218,114 +2203,79 @@ def role_defaults(role_ids) -> list[discord.SelectDefaultValue]:
         for r in list(role_ids)[:25]
     ]
 
-def ticket_type_to_dict(t: TicketType) -> dict[str, Any]:
-    return {
-        "label": t.label,
-        "description": t.description,
-        "emoji": t.emoji,
-        "channel_id": t.channel_id,
-        "channel_emoji": t.channel_emoji,
-        "ticket_base_name": t.ticket_base_name,
-        "fields": list(t.fields),
-        "ping_roles": list(t.ping_roles),
-        "configs": int(t.configs)
-    }
 
-def view_to_config(tv: TicketView) -> dict[str, Any]:
-    panel = tv.panel
-    return {
-        "BasicConfigurations": {
-            "TicketPanelSpawnChannel": tv.spawn_channel_id,
-            "TicketLoggingHandler": tv.logging_channel_id,
-            "TicketType": tv.ticket_type,
-            "higher_staffs_role_id": list(tv.staff_role_ids),
-        },
-        "PanelConfig": (
-            {
-                "title": panel.title,
-                "description": panel.description,
-                "footer": {"text": panel.footer_text},
-                "thumbnail": {"url": panel.thumbnail_url},
-            }
-            if panel
-            else {}
-        ),
-        "Tickets": [ticket_type_to_dict(t) for t in tv.types],
-    }
 
-def find_ticket(config: dict[str, Any], base_name: str) -> dict[str, Any]:
-    for entry in config["Tickets"]:
-        if entry["ticket_base_name"] == base_name:
-            return entry
-    raise LilyError("Ticket type not found.")
 
-def build_panel_view(tv: TicketView) -> discord.ui.LayoutView:
-    return TicketSelectComponent(tv.panel, tv.types)
-
-async def sync_panel_message(guild: discord.Guild, tv: TicketView) -> str | None:
+async def sync_panel_message(guild: discord.Guild, bot_db: BotGlobalsDatabaseAccess, view_id: int) -> str | None:
+    tv = await bot_db.get_ticket_view(view_id=view_id)
+    if tv is None:
+        return "the panel no longer exists."
     try:
         channel = guild.get_channel(tv.channel_id) or await guild.fetch_channel(tv.channel_id)
         if not isinstance(channel, discord.TextChannel):
             return "the panel channel is no longer a text channel."
         message = await channel.fetch_message(tv.message_id)
-        await message.edit(view=build_panel_view(tv))
+        await message.edit(view=await TicketSelectComponent.from_db(bot_db, view_id))
     except discord.NotFound:
         return "the posted panel message no longer exists."
     except discord.Forbidden:
         return "I don't have permission to edit the posted panel message."
     except discord.HTTPException:
-        logger.exception("Failed to edit ticket panel message (view_id=%s)", tv.id)
+        logger.exception("Failed to edit ticket panel message (view_id=%s)", view_id)
         return "Discord rejected the panel update (check emojis and image URLs)."
+    except ValueError as exc:
+        return str(exc)
     return None
 
-async def delete_panel_message(guild: discord.Guild, tv: TicketView) -> None:
+async def delete_panel_message(guild: discord.Guild, channel_id: int, message_id: int) -> None:
     with suppress(discord.HTTPException):
-        channel = guild.get_channel(tv.channel_id) or await guild.fetch_channel(tv.channel_id)
+        channel = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
         if isinstance(channel, discord.TextChannel):
-            await channel.get_partial_message(tv.message_id).delete()
+            await channel.get_partial_message(message_id).delete()
 
-async def save_changes(
+async def apply_change(
     interaction: discord.Interaction,
-    tv: TicketView,
-    mutate: Callable[[dict[str, Any]], None],
-) -> TicketView | None:
+    view_id: int,
+    change: Callable[[BotGlobalsDatabaseAccess], Any],
+    *,
+    sync: bool = False,
+) -> bool:
+    """Run one targeted write. `sync` re-renders the posted panel (only for visible changes)."""
     assert interaction.guild is not None
     bot_db = get_db(interaction)
 
     try:
-        latest = await bot_db.get_ticket_view(view_id=tv.id)
-        if latest is None:
+        if await bot_db.get_ticket_view(view_id=view_id) is None:
             raise LilyError("This ticket panel no longer exists.")
-
-        config = view_to_config(latest)
-        mutate(config)
-        new_tv = await bot_db.save_ticket_view(latest.guild_id, latest.channel_id, latest.message_id, config)
+        await change(bot_db)
     except LilyError as exc:
         await interaction.followup.send(embed=simple_embed(str(exc), "cross"), ephemeral=True)
-        return None
+        return False
     except Exception:
-        logger.exception("Failed to save ticket panel (view_id=%s)", tv.id)
+        logger.exception("Failed to save ticket panel (view_id=%s)", view_id)
         await interaction.followup.send(
             embed=simple_embed("Failed to save the ticket panel. Please try again later.", "cross"),
             ephemeral=True,
         )
-        return None
+        return False
 
-    problem = await sync_panel_message(interaction.guild, new_tv)
-    if problem:
+    if sync and (problem := await sync_panel_message(interaction.guild, bot_db, view_id)):
         await interaction.followup.send(
             embed=simple_embed(f"Saved, but the panel message wasn't updated: {problem}", "cross"),
             ephemeral=True,
         )
-    return new_tv
+    return True
+
+
+
+
 
 class TicketPanelList(discord.ui.LayoutView):
-    def __init__(self, guild_id: int, panels: list[TicketView], page: int = 1) -> None:
+    def __init__(self, guild_id: int, result: Page[TicketViewSummary]) -> None:
         super().__init__(timeout=None)
 
         self.guild_id = guild_id
-        self.panels = panels
-        self.shown, self.page, self.max_page = page_slice(panels, page)
+        self.shown, self.page, self.max_page = result.items, result.page, result.max_page
 
         items: List[discord.ui.Item] = []
         for tv in self.shown:
@@ -2335,11 +2285,11 @@ class TicketPanelList(discord.ui.LayoutView):
             )
             edit_button.callback = self._edit_callback(tv.id)
 
-            title = (tv.panel.title if tv.panel else None) or "Untitled panel"
+            title = tv.title or "Untitled panel"
             items.append(
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        content=f"**#{tv.id}** {title}\n-# <#{tv.channel_id}> | {len(tv.types)} ticket type(s)"
+                        content=f"**#{tv.id}** {title}\n-# <#{tv.channel_id}> | {tv.section_count} ticket type(s)"
                     ),
                     accessory=edit_button,
                 )
@@ -2390,7 +2340,7 @@ class TicketPanelList(discord.ui.LayoutView):
 
     @classmethod
     async def create(cls, bot_db, guild_id: int, page: int = 1) -> "TicketPanelList":
-        return cls(guild_id, await bot_db.get_ticket_views(guild_id), page)
+        return cls(guild_id, await bot_db.get_ticket_view_page(guild_id, page))
 
     async def refresh(self, interaction: discord.Interaction, page: int) -> None:
         view = await TicketPanelList.create(get_db(interaction), self.guild_id, page)
@@ -2410,13 +2360,11 @@ class TicketPanelList(discord.ui.LayoutView):
 
     def _edit_callback(self, view_id: int):
         async def callback(interaction: discord.Interaction) -> None:
-            tv = await get_db(interaction).get_ticket_view(view_id=view_id)
-            if tv is None:
-                await interaction.response.send_message(
-                    embed=simple_embed("Ticket panel not found", "cross"), ephemeral=True
-                )
+            view = await TicketPanelEdit.create(self, get_db(interaction), view_id)
+            if view is None:
+                await interaction.response.send_message(embed=simple_embed("Ticket panel not found", "cross"), ephemeral=True)
                 return
-            await edit_view(interaction, TicketPanelEdit(self, tv))
+            await edit_view(interaction, view)
 
         return callback
 
@@ -2521,14 +2469,16 @@ class AddPanelModal(discord.ui.Modal):
             await interaction.followup.send(embed=simple_embed(text, "cross"), ephemeral=True)
             return
 
-        problem = await sync_panel_message(guild, tv)
+        problem = await sync_panel_message(guild, bot_db, tv.id)
         if problem:
             await interaction.followup.send(
                 embed=simple_embed(f"Panel saved, but couldn't render it: {problem}", "cross"),
                 ephemeral=True,
             )
 
-        await edit_view(interaction, TicketPanelEdit(self.list_view, tv))
+        view = await TicketPanelEdit.create(self.list_view, bot_db, tv.id)
+        if view is not None:
+            await edit_view(interaction, view)
 
 class RemovePanelModal(discord.ui.Modal):
     def __init__(self, list_view: TicketPanelList) -> None:
@@ -2539,7 +2489,7 @@ class RemovePanelModal(discord.ui.Modal):
             placeholder="Select a panel",
             options=[
                 discord.SelectOption(
-                    label=f"#{tv.id} {(tv.panel.title if tv.panel else None) or 'Untitled panel'}"[:100],
+                    label=f"#{tv.id} {tv.title or 'Untitled panel'}"[:100],
                     value=str(tv.id),
                 )
                 for tv in list_view.shown
@@ -2557,7 +2507,7 @@ class RemovePanelModal(discord.ui.Modal):
         await interaction.response.edit_message(view=TicketPanelDeleteConfirm(self.list_view, tv))
 
 class TicketPanelDeleteConfirm(discord.ui.LayoutView):
-    def __init__(self, list_view: TicketPanelList, tv: TicketView) -> None:
+    def __init__(self, list_view: TicketPanelList, tv: TicketViewSummary) -> None:
         super().__init__(timeout=300)
         self.list_view = list_view
         self.tv = tv
@@ -2568,13 +2518,13 @@ class TicketPanelDeleteConfirm(discord.ui.LayoutView):
         cancel_button: discord.ui.Button = discord.ui.Button(style=discord.ButtonStyle.secondary, label="Cancel")
         cancel_button.callback = self.cancel_callback
 
-        title = (tv.panel.title if tv.panel else None) or "Untitled panel"
+        title = tv.title or "Untitled panel"
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay(
                     content=(
                         f"### Delete #{tv.id} {title}?\n"
-                        f"This deletes the panel configuration and its **{len(tv.types)}** ticket type(s), "
+                        f"This deletes the panel configuration and its **{tv.section_count}** ticket type(s), "
                         f"and removes the posted panel message. This cannot be undone.\n"
                         f"-# Open tickets from this panel stay, but staff can no longer claim them or use their moderation buttons."
                     )
@@ -2598,22 +2548,30 @@ class TicketPanelDeleteConfirm(discord.ui.LayoutView):
             )
             return
 
-        await delete_panel_message(interaction.guild, self.tv)
+        await delete_panel_message(interaction.guild, self.tv.channel_id, self.tv.message_id)
         await self.list_view.refresh(interaction, self.list_view.page)
 
     async def cancel_callback(self, interaction: discord.Interaction) -> None:
         await self.list_view.refresh(interaction, self.list_view.page)
 
 class TicketPanelEdit(discord.ui.LayoutView):
-    def __init__(self, list_view: TicketPanelList, tv: TicketView, page: int = 1) -> None:
+    def __init__(
+        self,
+        list_view: TicketPanelList,
+        tv: TicketView,
+        panel: TicketPanel | None,
+        staff_role_ids: list[int],
+        sections: Page[TicketSection],
+    ) -> None:
         super().__init__(timeout=None)
 
         self.list_view = list_view
         self.tv = tv
-        shown, self.page, self.max_page = page_slice(tv.types, page)
+        shown, self.page, self.max_page = sections.items, sections.page, sections.max_page
+        total = sections.total_count
 
-        title = (tv.panel.title if tv.panel else None) or "Untitled panel"
-        staff = " ".join(f"<@&{r}>" for r in tv.staff_role_ids) or "*None*"
+        title = (panel.title if panel else None) or "Untitled panel"
+        staff = " ".join(f"<@&{r}>" for r in staff_role_ids) or "*None*"
         logging_text = f"<#{tv.logging_channel_id}>" if tv.logging_channel_id else "*Not set*"
         jump = f"https://discord.com/channels/{tv.guild_id}/{tv.channel_id}/{tv.message_id}"
 
@@ -2635,7 +2593,7 @@ class TicketPanelEdit(discord.ui.LayoutView):
             edit_button: discord.ui.Button = discord.ui.Button(
                 style=discord.ButtonStyle.secondary, emoji=emoji["pencil"]
             )
-            edit_button.callback = self._type_callback(t.ticket_base_name)
+            edit_button.callback = self._type_callback(t.id)
 
             prefix = f"{t.emoji} " if t.emoji else ""
             items.append(
@@ -2643,7 +2601,7 @@ class TicketPanelEdit(discord.ui.LayoutView):
                     discord.ui.TextDisplay(
                         content=(
                             f"{prefix}**{t.label}**\n"
-                            f"-# `{t.ticket_base_name}` | {len(t.ping_roles)} ping role(s) | {len(t.fields)} field(s)"
+                            f"-# `{t.ticket_base_name}` | {t.ping_role_count} ping role(s) | {t.field_count} field(s)"
                         )
                     ),
                     accessory=edit_button,
@@ -2693,7 +2651,7 @@ class TicketPanelEdit(discord.ui.LayoutView):
             style=discord.ButtonStyle.secondary,
             label="Add Section",
             emoji=emoji["plus"],
-            disabled=len(tv.types) >= 25,
+            disabled=total >= 25,
         )
         add_button.callback = self.add_type_callback
 
@@ -2701,16 +2659,34 @@ class TicketPanelEdit(discord.ui.LayoutView):
             style=discord.ButtonStyle.secondary,
             label="Remove Section",
             emoji=emoji["trash"],
-            disabled=len(tv.types) <= 1,  
+            disabled=total <= 1,  
         )
         remove_button.callback = self.remove_type_callback
 
         self.add_item(discord.ui.ActionRow(add_button, remove_button))
 
-    async def refresh(
-        self, interaction: discord.Interaction, tv: TicketView | None = None, page: int | None = None
-    ) -> None:
-        view = TicketPanelEdit(self.list_view, tv or self.tv, self.page if page is None else page)
+    @classmethod
+    async def create(
+        cls, list_view: TicketPanelList, bot_db: BotGlobalsDatabaseAccess, view_id: int, page: int = 1
+    ) -> "TicketPanelEdit | None":
+        tv = await bot_db.get_ticket_view(view_id=view_id)
+        if tv is None:
+            return None
+        return cls(
+            list_view,
+            tv,
+            await bot_db.get_ticket_panel(view_id),
+            await bot_db.get_ticket_staff_roles(view_id),
+            await bot_db.get_ticket_section_page(view_id, page),
+        )
+
+    async def refresh(self, interaction: discord.Interaction, page: int | None = None) -> None:
+        view = await TicketPanelEdit.create(
+            self.list_view, get_db(interaction), self.tv.id, self.page if page is None else page
+        )
+        if view is None:
+            await self.list_view.refresh(interaction, self.list_view.page)
+            return
         await edit_view(interaction, view)
 
     async def back_callback(self, interaction: discord.Interaction) -> None:
@@ -2723,28 +2699,48 @@ class TicketPanelEdit(discord.ui.LayoutView):
         await self.refresh(interaction, page=self.page + 1)
 
     async def appearance_callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(PanelAppearanceModal(self))
+        panel = await get_db(interaction).get_ticket_panel(self.tv.id)
+        await interaction.response.send_modal(PanelAppearanceModal(self, panel))
 
     async def settings_callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(PanelSettingsModal(self))
+        bot_db = get_db(interaction)
+        tv = await bot_db.get_ticket_view(view_id=self.tv.id)
+        if tv is None:
+            await interaction.response.send_message(embed=simple_embed("Ticket panel not found", "cross"), ephemeral=True)
+            return
+        staff = await bot_db.get_ticket_staff_roles(tv.id)
+        await interaction.response.send_modal(PanelSettingsModal(self, tv, staff))
 
     async def add_type_callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(TicketTypeModal(self, self.tv))
+        await interaction.response.send_modal(TicketTypeModal(self))
 
     async def remove_type_callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(RemoveTypeModal(self))
+        sections = await get_db(interaction).get_ticket_sections(self.tv.id)
+        await interaction.response.send_modal(RemoveTypeModal(self, sections))
 
-    def _type_callback(self, base_name: str):
+    def _type_callback(self, type_id: int):
         async def callback(interaction: discord.Interaction) -> None:
-            await edit_view(interaction, TicketTypeEdit(self, self.tv, base_name))
+            view = await TicketTypeEdit.create(self, get_db(interaction), type_id)
+            if view is None:
+                await interaction.response.send_message(embed=simple_embed("Ticket type not found", "cross"), ephemeral=True)
+                return
+            await edit_view(interaction, view)
 
         return callback
 
+
+
+
+
+
+
+
+
+
 class PanelAppearanceModal(discord.ui.Modal):
-    def __init__(self, panel_view: TicketPanelEdit) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, panel: TicketPanel | None) -> None:
         super().__init__(title="Edit Panel Appearance")
         self.panel_view = panel_view
-        panel = panel_view.tv.panel
 
         self.title_input = discord.ui.TextInput(
             label="Title", max_length=256, default=panel.title if panel else None
@@ -2778,23 +2774,21 @@ class PanelAppearanceModal(discord.ui.Modal):
 
         await interaction.response.defer()
 
-        def mutate(config: dict[str, Any]) -> None:
-            config["PanelConfig"] = {
-                "title": self.title_input.value,
-                "description": self.description_input.value or None,
-                "footer": {"text": self.footer_input.value or None},
-                "thumbnail": {"url": thumbnail},
-            }
+        view_id = self.panel_view.tv.id
+        panel = TicketPanel(
+            title=self.title_input.value,
+            description=self.description_input.value or None,
+            footer_text=self.footer_input.value or None,
+            thumbnail_url=thumbnail,
+        )
 
-        new_tv = await save_changes(interaction, self.panel_view.tv, mutate)
-        if new_tv is not None:
-            await self.panel_view.refresh(interaction, tv=new_tv)
+        if await apply_change(interaction, view_id, lambda db: db.update_ticket_panel(view_id, panel), sync=True):
+            await self.panel_view.refresh(interaction)
 
 class PanelSettingsModal(discord.ui.Modal):
-    def __init__(self, panel_view: TicketPanelEdit) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, tv: TicketView, staff_role_ids: list[int]) -> None:
         super().__init__(title="Edit Panel Settings")
         self.panel_view = panel_view
-        tv = panel_view.tv
 
         self.log_select = discord.ui.ChannelSelect(
             channel_types=[discord.ChannelType.text],
@@ -2815,7 +2809,7 @@ class PanelSettingsModal(discord.ui.Modal):
             min_values=0,
             max_values=25,
             required=False,
-            default_values=role_defaults(tv.staff_role_ids),
+            default_values=role_defaults(staff_role_ids),
         )
 
         self.add_item(discord.ui.Label(text="Logging Channel", component=self.log_select))
@@ -2825,69 +2819,49 @@ class PanelSettingsModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
 
-        def mutate(config: dict[str, Any]) -> None:
-            basic = config["BasicConfigurations"]
-            basic["TicketLoggingHandler"] = self.log_select.values[0].id
-            basic["TicketType"] = self.mode_select.values[0]
-            basic["higher_staffs_role_id"] = [r.id for r in self.staff_select.values]
+        view_id = self.panel_view.tv.id
 
-        new_tv = await save_changes(interaction, self.panel_view.tv, mutate)
-        if new_tv is not None:
-            await self.panel_view.refresh(interaction, tv=new_tv)
+        if await apply_change(interaction, view_id, lambda db: db.update_ticket_settings(
+            view_id,
+            self.log_select.values[0].id,
+            self.mode_select.values[0],
+            [r.id for r in self.staff_select.values],
+        )):
+            await self.panel_view.refresh(interaction)
 
 class RemoveTypeModal(discord.ui.Modal):
-    def __init__(self, panel_view: TicketPanelEdit) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, sections: list[TicketSection]) -> None:
         super().__init__(title="Remove Ticket Type")
         self.panel_view = panel_view
 
         self.select = discord.ui.Select(
             placeholder="Select a ticket type",
             options=[
-                discord.SelectOption(label=t.label[:100], value=t.ticket_base_name)
-                for t in panel_view.tv.types
+                discord.SelectOption(label=t.label[:100], value=str(t.id))
+                for t in sections
             ],
         )
         self.add_item(discord.ui.Label(text="Ticket type to remove", component=self.select))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
-        base_name = self.select.values[0]
+        view_id, type_id = self.panel_view.tv.id, int(self.select.values[0])
 
-        def mutate(config: dict[str, Any]) -> None:
-            remaining = [t for t in config["Tickets"] if t["ticket_base_name"] != base_name]
-            if not remaining:
-                raise LilyError("A panel needs at least one ticket type.")
-            config["Tickets"] = remaining
-
-        new_tv = await save_changes(interaction, self.panel_view.tv, mutate)
-        if new_tv is not None:
-            await self.panel_view.refresh(interaction, tv=new_tv)
+        if await apply_change(interaction, view_id, lambda db: db.delete_ticket_type(view_id, type_id), sync=True):
+            await self.panel_view.refresh(interaction)
 
 class TicketTypeEdit(discord.ui.LayoutView):
-    def __init__(self, panel_view: TicketPanelEdit, tv: TicketView, base_name: str) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, ticket: TicketType, ping_roles: list[int]) -> None:
         super().__init__(timeout=None)
 
         self.panel_view = panel_view
-        self.tv = tv
-        self.base_name = base_name
-        self.ticket = tv.get_type(base_name)
+        self.ticket = ticket
 
         back_button: discord.ui.Button = discord.ui.Button(style=discord.ButtonStyle.secondary, label="Back")
         back_button.callback = self.back_callback
 
-        if self.ticket is None:
-            self.add_item(
-                discord.ui.Container(
-                    discord.ui.Section(
-                        discord.ui.TextDisplay(content="*This ticket type no longer exists.*"),
-                        accessory=back_button,
-                    )
-                )
-            )
-            return
-
         t = self.ticket
-        pings = " ".join(f"<@&{r}>" for r in t.ping_roles) or "*None*"
+        pings = " ".join(f"<@&{r}>" for r in ping_roles) or "*None*"
         category = f"<#{t.channel_id}>" if t.channel_id else "*Not set*"
 
         details_button: discord.ui.Button = discord.ui.Button(
@@ -2925,25 +2899,50 @@ class TicketTypeEdit(discord.ui.LayoutView):
             )
         )
 
+    @classmethod
+    async def create(
+        cls, panel_view: TicketPanelEdit, bot_db: BotGlobalsDatabaseAccess, type_id: int
+    ) -> "TicketTypeEdit | None":
+        ticket = await bot_db.get_ticket_type(type_id=type_id)
+        if ticket is None:
+            return None
+        return cls(panel_view, ticket, await bot_db.get_ticket_ping_roles(type_id))
+
     async def back_callback(self, interaction: discord.Interaction) -> None:
-        await self.panel_view.refresh(interaction, tv=self.tv)
+        await self.panel_view.refresh(interaction)
 
     async def details_callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(TicketTypeModal(self.panel_view, self.tv, self.ticket))
+        ticket = await get_db(interaction).get_ticket_type(type_id=self.ticket.id)
+        if ticket is None:
+            await interaction.response.send_message(embed=simple_embed("Ticket type not found", "cross"), ephemeral=True)
+            return
+        await interaction.response.send_modal(TicketTypeModal(self.panel_view, ticket))
 
     async def options_callback(self, interaction: discord.Interaction) -> None:
-        assert self.ticket is not None
-        await interaction.response.send_modal(TicketTypeOptionsModal(self.panel_view, self.tv, self.ticket))
+        bot_db = get_db(interaction)
+        ticket = await bot_db.get_ticket_type(type_id=self.ticket.id)
+        if ticket is None:
+            await interaction.response.send_message(embed=simple_embed("Ticket type not found", "cross"), ephemeral=True)
+            return
+        pings = await bot_db.get_ticket_ping_roles(ticket.id)
+        await interaction.response.send_modal(TicketTypeOptionsModal(self.panel_view, ticket, pings))
 
     async def fields_callback(self, interaction: discord.Interaction) -> None:
-        await edit_view(interaction, TicketFieldsEdit(self.panel_view, self.tv, self.base_name))
+        view = await TicketFieldsEdit.create(self.panel_view, get_db(interaction), self.ticket.id)
+        if view is None:
+            await interaction.response.send_message(embed=simple_embed("Ticket type not found", "cross"), ephemeral=True)
+            return
+        await edit_view(interaction, view)
+
+
+
+
 
 class TicketTypeModal(discord.ui.Modal):
-    def __init__(self, panel_view: TicketPanelEdit, tv: TicketView, ticket: TicketType | None = None) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, ticket: TicketType | None = None) -> None:
         super().__init__(title="Edit Ticket Type" if ticket else "Add Ticket Type")
 
         self.panel_view = panel_view
-        self.tv = tv
         self.ticket = ticket
 
         self.label_input = discord.ui.TextInput(
@@ -2980,30 +2979,14 @@ class TicketTypeModal(discord.ui.Modal):
         label = self.label_input.value.strip()
         if self.ticket is None:
             base = self.base_input.value.strip().lower()
-            if not BASE_NAME_RE.match(base):
+            if not TICKET_NAME_VALIDATOR.match(base):
                 await interaction.response.send_message(
                     embed=simple_embed("Base name must be 1-32 chars: lowercase letters, numbers, `-` or `_`.", "cross"),
                     ephemeral=True,
                 )
                 return
-            if base in {t.ticket_base_name for t in self.tv.types}:
-                await interaction.response.send_message(
-                    embed=simple_embed(f"Base name `{base}` is already used in this panel.", "cross"),
-                    ephemeral=True,
-                )
-                return
         else:
             base = self.ticket.ticket_base_name
-
-        taken = {t.ticket_base_name for t in self.tv.types}
-        if self.ticket is not None:
-            taken.discard(self.ticket.ticket_base_name)
-        if base in taken:
-            await interaction.response.send_message(
-                embed=simple_embed(f"Base name `{base}` is already used in this panel.", "cross"),
-                ephemeral=True,
-            )
-            return
 
         await interaction.response.defer()
 
@@ -3012,27 +2995,31 @@ class TicketTypeModal(discord.ui.Modal):
             "description": self.description_input.value.strip() or None,
             "emoji": self.emoji_input.value.strip() or None,
             "channel_id": self.channel_select.values[0].id if self.channel_select.values else None,
-            "ticket_base_name": base,
         }
 
-        def mutate(config: dict[str, Any]) -> None:
-            if self.ticket is None:
-                if len(config["Tickets"]) >= 25:
-                    raise LilyError(f"A panel can hold at most {25} ticket types.")
-                config["Tickets"].append({**values, "channel_emoji": None, "fields": [dict(f) for f in DEFAULT_FIELDS], "ping_roles": []})
-            else:
-                find_ticket(config, self.ticket.ticket_base_name).update(values)
+        view_id = self.panel_view.tv.id
+        type_id = self.ticket.id if self.ticket else None
 
-        new_tv = await save_changes(interaction, self.tv, mutate)
-        if new_tv is not None:
-            await edit_view(interaction, TicketTypeEdit(self.panel_view, new_tv, base))
+        async def change(db: BotGlobalsDatabaseAccess) -> None:
+            nonlocal type_id
+            if type_id is None:
+                type_id = await db.add_ticket_type(
+                    view_id, ticket_base_name=base, fields=[dict(f) for f in DEFAULT_FIELDS], **values
+                )
+            else:
+                await db.update_ticket_type(type_id, **values)
+
+        if await apply_change(interaction, view_id, change, sync=True):
+            assert type_id is not None
+            view = await TicketTypeEdit.create(self.panel_view, get_db(interaction), type_id)
+            if view is not None:
+                await edit_view(interaction, view)
 
 class TicketTypeOptionsModal(discord.ui.Modal):
-    def __init__(self, panel_view: TicketPanelEdit, tv: TicketView, ticket: TicketType) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, ticket: TicketType, ping_roles: list[int]) -> None:
         super().__init__(title="Ticket Type Options")
 
         self.panel_view = panel_view
-        self.tv = tv
         self.ticket = ticket
 
         self.emoji_input = discord.ui.TextInput(
@@ -3043,13 +3030,15 @@ class TicketTypeOptionsModal(discord.ui.Modal):
             min_values=0,
             max_values=25,
             required=False,
-            default_values=role_defaults(ticket.ping_roles),
+            default_values=role_defaults(ping_roles),
         )
 
         self.ticket_configs = discord.ui.Label(
             text="Ticket Configurations",
             description="Configure tickets based on certain options",
             component=discord.ui.CheckboxGroup(
+                required=False,
+                min_values=0,
                 options=[
                     discord.CheckboxGroupOption(
                         label=config.label,
@@ -3071,32 +3060,30 @@ class TicketTypeOptionsModal(discord.ui.Modal):
 
         ticket_configs_component = self.ticket_configs.component
         assert isinstance(ticket_configs_component, discord.ui.CheckboxGroup)
-        base = self.ticket.ticket_base_name
+        view_id, type_id = self.panel_view.tv.id, self.ticket.id
 
-        def mutate(config: dict[str, Any]) -> None:
-            entry = find_ticket(config, base)
-            entry["channel_emoji"] = self.emoji_input.value.strip() or None
-            entry["ping_roles"] = [r.id for r in self.ping_select.values]
+        configs = TicketTypeConfig.NONE
+        for value in ticket_configs_component.values:
+            configs |= TicketTypeConfig(int(value))
 
-            configs = TicketTypeConfig.NONE
-
-            for value in ticket_configs_component.values:
-                configs |= TicketTypeConfig(int(value))
-            entry["configs"] = int(configs)
-
-        new_tv = await save_changes(interaction, self.tv, mutate)
-        if new_tv is not None:
-            await edit_view(interaction, TicketTypeEdit(self.panel_view, new_tv, base))
+        if await apply_change(interaction, view_id, lambda db: db.update_ticket_type_options(
+            type_id,
+            channel_emoji=self.emoji_input.value.strip() or None,
+            configs=configs,
+            ping_roles=[r.id for r in self.ping_select.values],
+        )):
+            view = await TicketTypeEdit.create(self.panel_view, get_db(interaction), type_id)
+            if view is not None:
+                await edit_view(interaction, view)
 
 class FieldTypePicker(discord.ui.LayoutView):
     def __init__(self, fields_view: TicketFieldsEdit, index: int | None = None) -> None:
         super().__init__(timeout=None)
 
-        assert fields_view.ticket is not None
         self.fields_view = fields_view
         self.index = index
 
-        fields = fields_view.ticket.fields
+        fields = fields_view.fields
         current = fields[index] if index is not None and index < len(fields) else None
         self.current_type = current.get("type", "short") if current else None
 
@@ -3149,32 +3136,19 @@ class FieldTypePicker(discord.ui.LayoutView):
         )
 
     async def back_callback(self, interaction: discord.Interaction) -> None:
-        await self.fields_view.refresh(interaction, self.fields_view.tv)
+        await self.fields_view.refresh(interaction)
 
 class TicketFieldsEdit(discord.ui.LayoutView):
-    def __init__(self, panel_view: TicketPanelEdit, tv: TicketView, base_name: str) -> None:
+    def __init__(self, panel_view: TicketPanelEdit, ticket: TicketType, fields: list[dict[str, Any]]) -> None:
         super().__init__(timeout=None)
 
         self.panel_view = panel_view
-        self.tv = tv
-        self.base_name = base_name
-        self.ticket = tv.get_type(base_name)
+        self.ticket = ticket
+        self.fields = fields
 
         back_button: discord.ui.Button = discord.ui.Button(style=discord.ButtonStyle.secondary, label="Back")
         back_button.callback = self.back_callback
 
-        if self.ticket is None:
-            self.add_item(
-                discord.ui.Container(
-                    discord.ui.Section(
-                        discord.ui.TextDisplay(content="*This ticket type no longer exists.*"),
-                        accessory=back_button,
-                    )
-                )
-            )
-            return
-
-        fields = list(self.ticket.fields)
         types = [f.get("type", "short") for f in fields]
 
         items: List[discord.ui.Item] = []
@@ -3244,11 +3218,30 @@ class TicketFieldsEdit(discord.ui.LayoutView):
 
         self.add_item(discord.ui.ActionRow(add_button, remove_button))
 
-    async def refresh(self, interaction: discord.Interaction, tv: TicketView) -> None:
-        await edit_view(interaction, TicketFieldsEdit(self.panel_view, tv, self.base_name))
+    @classmethod
+    async def create(
+        cls, panel_view: TicketPanelEdit, bot_db: BotGlobalsDatabaseAccess, type_id: int
+    ) -> "TicketFieldsEdit | None":
+        ticket = await bot_db.get_ticket_type(type_id=type_id)
+        if ticket is None:
+            return None
+        return cls(panel_view, ticket, await bot_db.get_ticket_fields(type_id))
+
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        view = await TicketFieldsEdit.create(self.panel_view, get_db(interaction), self.ticket.id)
+        if view is None:
+            await self.panel_view.refresh(interaction)
+            return
+        await edit_view(interaction, view)
 
     async def back_callback(self, interaction: discord.Interaction) -> None:
-        await edit_view(interaction, TicketTypeEdit(self.panel_view, self.tv, self.base_name))
+        view = await TicketTypeEdit.create(self.panel_view, get_db(interaction), self.ticket.id)
+        if view is None:
+            await self.panel_view.refresh(interaction)
+            return
+        await edit_view(interaction, view)
+
+
 
     async def add_callback(self, interaction: discord.Interaction) -> None:
         await edit_view(interaction, FieldTypePicker(self))
@@ -3264,16 +3257,16 @@ class TicketFieldsEdit(discord.ui.LayoutView):
 
 class TicketFieldModal(discord.ui.Modal):
     def __init__(self, fields_view: TicketFieldsEdit, index: int | None = None, ftype: str = "short") -> None:
-        type_name = FIELD_TYPES.get(ftype, (ftype, ""))[0]
+        type_name = FIELD_TYPES[ftype][0] if ftype in FIELD_TYPES else ftype
         super().__init__(title=f"{'Edit' if index is not None else 'Add'} {type_name} Field"[:45])
 
-        assert fields_view.ticket is not None
         self.fields_view = fields_view
         self.index = index
         self.ftype = ftype
 
-        existing = fields_view.ticket.fields
+        existing = fields_view.fields
         current = existing[index] if index is not None and index < len(existing) else {}
+        self.original = dict(current) if current else None
         if current.get("type") != ftype:
             current = {"label": current.get("label"), "description": current.get("description")}
 
@@ -3335,8 +3328,6 @@ class TicketFieldModal(discord.ui.Modal):
             self.add_item(self.max_input)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        assert self.fields_view.ticket is not None
-
         async def reject(text: str) -> None:
             await interaction.response.send_message(embed=simple_embed(text, "cross"), ephemeral=True)
 
@@ -3346,7 +3337,7 @@ class TicketFieldModal(discord.ui.Modal):
             await reject("A field needs a label.")
             return
 
-        others = [f for i, f in enumerate(self.fields_view.ticket.fields) if i != self.index]
+        others = [f for i, f in enumerate(self.fields_view.fields) if i != self.index]
         if self.ftype == "file_upload" and any(f.get("type") == "file_upload" for f in others):
             await reject("A form can only have one file upload field.")
             return
@@ -3395,37 +3386,23 @@ class TicketFieldModal(discord.ui.Modal):
 
         await interaction.response.defer()
 
-        base = self.fields_view.base_name
+        view_id, type_id = self.fields_view.panel_view.tv.id, self.fields_view.ticket.id
 
-        def mutate(config: dict[str, Any]) -> None:
-            fields = find_ticket(config, base)["fields"]
-            if self.index is None:
-                if len(fields) >= 5:
-                    raise LilyError("A form can hold at most 5 fields.")
-                fields.append(entry)
-            else:
-                if self.index >= len(fields):
-                    raise LilyError("That field no longer exists.")
-                old = fields[self.index]
-                for key in ("description", "length", "metadata", "min_values", "max_values"):
-                    old.pop(key, None)
-                old.update(entry)
-
-        new_tv = await save_changes(interaction, self.fields_view.tv, mutate)
-        if new_tv is not None:
-            await self.fields_view.refresh(interaction, new_tv)
+        if await apply_change(interaction, view_id, lambda db: db.save_ticket_field(
+            type_id, entry, index=self.index, expected=self.original
+        )):
+            await self.fields_view.refresh(interaction)
 
 class RemoveFieldModal(discord.ui.Modal):
     def __init__(self, fields_view: TicketFieldsEdit) -> None:
         super().__init__(title="Remove Form Field")
-        assert fields_view.ticket is not None
         self.fields_view = fields_view
 
         self.select = discord.ui.Select(
             placeholder="Select a field",
             options=[
                 discord.SelectOption(label=f"{i + 1}. {f.get('label') or '?'}"[:100], value=str(i))
-                for i, f in enumerate(fields_view.ticket.fields)
+                for i, f in enumerate(fields_view.fields)
             ],
         )
         self.add_item(discord.ui.Label(text="Field to remove", component=self.select))
@@ -3433,14 +3410,9 @@ class RemoveFieldModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
         index = int(self.select.values[0])
-        base = self.fields_view.base_name
+        view_id, type_id = self.fields_view.panel_view.tv.id, self.fields_view.ticket.id
 
-        def mutate(config: dict[str, Any]) -> None:
-            fields = find_ticket(config, base)["fields"]
-            if index >= len(fields):
-                raise LilyError("That field no longer exists.")
-            fields.pop(index)
-
-        new_tv = await save_changes(interaction, self.fields_view.tv, mutate)
-        if new_tv is not None:
-            await self.fields_view.refresh(interaction, new_tv)
+        if await apply_change(interaction, view_id, lambda db: db.save_ticket_field(
+            type_id, None, index=index, expected=self.fields_view.fields[index]
+        )):
+            await self.fields_view.refresh(interaction)

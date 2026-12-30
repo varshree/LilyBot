@@ -21,6 +21,10 @@ import sqlite3
 T = TypeVar("T")
 
 
+
+
+
+
 class LilyError(Exception):
     ...
 
@@ -211,7 +215,8 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 if not channels[ctype]:
                     del channels[ctype]
 
-        conditions, params = ["guild_id = ?"], [guild_id]
+        conditions = ["guild_id = ?"]
+        params: list[Any] = [guild_id]
         if channel_id is not None:
             conditions.append("channel_id = ?")
             params.append(channel_id)
@@ -292,7 +297,8 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 if not permissions[cmd]:
                     del permissions[cmd]
 
-        conditions, params = ["guild_id = ?", "role_id = ?"], [guild_id, role_id]
+        conditions = ["guild_id = ?", "role_id = ?"]
+        params: list[Any] = [guild_id, role_id]
         if command:
             conditions.append("command = ?")
             params.append(command)
@@ -586,83 +592,495 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
     # Ticket panels
     # ----------------------------------------------------------------------- #
 
+    # ------------------------------ panels -------------------------------- #
+
+    async def get_ticket_view(
+        self,
+        *,
+        view_id: int | None = None,
+        message_id: int | None = None,
+        guild_id: int | None = None,
+    ) -> TicketView | None:
+        if view_id is None and message_id is None:
+            raise ValueError("get_ticket_view needs view_id or message_id")
+
+        conditions, params = [], []
+        for column, value in (("v.id", view_id), ("v.message_id", message_id), ("v.guild_id", guild_id)):
+            if value is not None:
+                conditions.append(f"{column} = ?")
+                params.append(value)
+
+        row = await self.fetch_one(
+            f"""
+            SELECT v.id, v.guild_id, v.channel_id, v.message_id, v.panel_name,
+                   s.logging_channel_id, s.ticket_type
+            FROM ticket_views v
+            LEFT JOIN ticket_view_settings s ON s.view_id = v.id
+            WHERE {' AND '.join(conditions)}
+            """,
+            tuple(params),
+        )
+        return TicketView.from_row(row) if row else None
+
+    async def get_ticket_views(self, guild_id: int | None = None) -> list[TicketView]:
+        where, params = ("WHERE v.guild_id = ?", (guild_id,)) if guild_id is not None else ("", ())
+        rows = await self.fetch_all(
+            f"""
+            SELECT v.id, v.guild_id, v.channel_id, v.message_id, v.panel_name,
+                   s.logging_channel_id, s.ticket_type
+            FROM ticket_views v
+            LEFT JOIN ticket_view_settings s ON s.view_id = v.id
+            {where}
+            ORDER BY v.id
+            """,
+            params,
+        )
+        return [TicketView.from_row(row) for row in rows]
+
+    async def get_ticket_view_page(
+        self, guild_id: int, page: int = 1, page_size: int = 5
+    ) -> Page[TicketViewSummary]:
+        count = await self.fetch_one(
+            "SELECT COUNT(*) AS total FROM ticket_views WHERE guild_id = ?", (guild_id,)
+        )
+        total = count["total"]
+        page = min(max(1, page), max(1, -(-total // page_size)))
+        rows = await self.fetch_all(
+            """
+            SELECT v.id, v.guild_id, v.channel_id, v.message_id, p.title,
+                   (SELECT COUNT(*) FROM ticket_view_types t WHERE t.view_id = v.id) AS section_count
+            FROM ticket_views v
+            LEFT JOIN ticket_view_panel p ON p.view_id = v.id
+            WHERE v.guild_id = ?
+            ORDER BY v.id
+            LIMIT ? OFFSET ?
+            """,
+            (guild_id, page_size, (page - 1) * page_size),
+        )
+        return Page([TicketViewSummary.from_row(r) for r in rows], page, page_size, total)
+
+    async def get_ticket_panel(
+        self,
+        view_id: int,
+        guild_id: int | None = None
+    ) -> TicketPanel | None:
+        query = """
+            SELECT
+                p.title,
+                p.description,
+                p.footer_text,
+                p.thumbnail_url
+            FROM ticket_view_panel AS p
+            JOIN ticket_views AS v ON v.id = p.view_id
+            WHERE p.view_id = ?
+        """
+        params: tuple = (view_id,)
+
+        if guild_id is not None:
+            query += " AND v.guild_id = ?"
+            params += (guild_id,)
+
+        row = await self.fetch_one(query, params)
+
+        if row is None:
+            return None
+
+        return TicketPanel(
+            row["title"],
+            row["description"],
+            row["footer_text"],
+            row["thumbnail_url"]
+        )
+
+    async def get_ticket_staff_roles(self, view_id: int, guild_id: int | None = None) -> list[int]:
+        query = """
+            SELECT r.role_id
+            FROM ticket_view_staff_roles AS r
+            JOIN ticket_views AS v ON v.id = r.view_id
+            WHERE r.view_id = ?
+        """
+        params: tuple = (view_id,)
+
+        if guild_id is not None:
+            query += " AND v.guild_id = ?"
+            params += (guild_id,)
+
+        rows = await self.fetch_all(query, params)
+        return [row["role_id"] for row in rows]
+
+
+    async def update_ticket_panel(self, view_id: int, panel: TicketPanel) -> None:
+        await self.execute(
+            """
+            INSERT INTO ticket_view_panel (view_id, title, description, footer_text, thumbnail_url)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(view_id) DO UPDATE SET
+                title = excluded.title, description = excluded.description,
+                footer_text = excluded.footer_text, thumbnail_url = excluded.thumbnail_url
+            """,
+            (view_id, panel.title, panel.description, panel.footer_text, panel.thumbnail_url),
+        )
+
+    async def update_ticket_settings(
+        self, view_id: int, logging_channel_id: int, ticket_type: str, staff_role_ids: Collection[int]
+    ) -> None:
+        async with self.transaction() as conn:
+            await conn.execute(
+                """
+                INSERT INTO ticket_view_settings (view_id, logging_channel_id, ticket_type)
+                VALUES (?, ?, ?)
+                ON CONFLICT(view_id) DO UPDATE SET
+                    logging_channel_id = excluded.logging_channel_id,
+                    ticket_type = excluded.ticket_type
+                """,
+                (view_id, logging_channel_id, ticket_type),
+            )
+            await conn.execute("DELETE FROM ticket_view_staff_roles WHERE view_id = ?", (view_id,))
+            if staff_role_ids:
+                await conn.executemany(
+                    "INSERT INTO ticket_view_staff_roles (view_id, role_id) VALUES (?, ?)",
+                    [(view_id, role_id) for role_id in set(staff_role_ids)],
+                )
+
+    async def delete_ticket_view(self, message_id: int) -> TicketView:
+        view = await self.get_ticket_view(message_id=message_id)
+        if view is None:
+            raise LilyError("Ticket panel not found.")
+        async with self.transaction() as conn:
+            await conn.execute(
+                "DELETE FROM ticket_view_type_ping_roles WHERE type_id IN "
+                "(SELECT id FROM ticket_view_types WHERE view_id = ?)",
+                (view.id,),
+            )
+            for table in ("ticket_view_types", "ticket_view_staff_roles",
+                          "ticket_view_panel", "ticket_view_settings"):
+                await conn.execute(f"DELETE FROM {table} WHERE view_id = ?", (view.id,))
+            await conn.execute("DELETE FROM ticket_views WHERE id = ?", (view.id,))
+        return view
+
+    # ----------------------------- sections ------------------------------- #
+
+    async def get_ticket_sections(self, view_id: int, guild_id: int | None = None) -> list[TicketSection]:
+        query = """
+            SELECT t.id, t.view_id, t.ticket_base_name, t.label, t.description, t.emoji,
+                   json_array_length(t.fields_json) AS field_count,
+                   (SELECT COUNT(*) FROM ticket_view_type_ping_roles r WHERE r.type_id = t.id) AS ping_role_count
+            FROM ticket_view_types t
+            JOIN ticket_views v ON v.id = t.view_id
+            WHERE t.view_id = ?
+        """
+        params: tuple = (view_id,)
+
+        if guild_id is not None:
+            query += " AND v.guild_id = ?"
+            params += (guild_id,)
+
+        rows = await self.fetch_all(query + " ORDER BY t.position", params)
+        return [TicketSection.from_row(row) for row in rows]
+
+    async def get_ticket_section_page(
+        self, view_id: int, page: int = 1, page_size: int = 5, guild_id: int | None = None
+    ) -> Page[TicketSection]:
+        where = "t.view_id = ?"
+        params: tuple = (view_id,)
+
+        if guild_id is not None:
+            where += " AND v.guild_id = ?"
+            params += (guild_id,)
+
+        count = await self.fetch_one(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM ticket_view_types t
+            JOIN ticket_views v ON v.id = t.view_id
+            WHERE {where}
+            """,
+            params,
+        )
+        total = count["total"]
+        page = min(max(1, page), max(1, -(-total // page_size)))
+        rows = await self.fetch_all(
+            f"""
+            SELECT t.id, t.view_id, t.ticket_base_name, t.label, t.description, t.emoji,
+                   json_array_length(t.fields_json) AS field_count,
+                   (SELECT COUNT(*) FROM ticket_view_type_ping_roles r WHERE r.type_id = t.id) AS ping_role_count
+            FROM ticket_view_types t
+            JOIN ticket_views v ON v.id = t.view_id
+            WHERE {where}
+            ORDER BY t.position
+            LIMIT ? OFFSET ?
+            """,
+            params + (page_size, (page - 1) * page_size),
+        )
+        return Page([TicketSection.from_row(r) for r in rows], page, page_size, total)
+
+    async def get_ticket_type(
+        self,
+        *,
+        type_id: int | None = None,
+        view_id: int | None = None,
+        base_name: str | None = None,
+        guild_id: int | None = None,
+    ) -> TicketType | None:
+        if type_id is None and (view_id is None or base_name is None):
+            raise ValueError("get_ticket_type needs type_id, or view_id and base_name")
+
+        conditions, params = [], []
+        for column, value in (
+            ("t.id", type_id),
+            ("t.view_id", view_id),
+            ("t.ticket_base_name", base_name),
+            ("v.guild_id", guild_id),
+        ):
+            if value is not None:
+                conditions.append(f"{column} = ?")
+                params.append(value)
+
+        row = await self.fetch_one(
+            f"""
+            SELECT t.id, t.view_id, t.label, t.description, t.emoji, t.channel_id, t.channel_emoji,
+                   t.ticket_base_name, t.configs
+            FROM ticket_view_types t
+            JOIN ticket_views v ON v.id = t.view_id
+            WHERE {' AND '.join(conditions)}
+            """,
+            tuple(params),
+        )
+        return TicketType.from_row(row) if row else None
+
+
+
+
+    async def get_ticket_fields(self, type_id: int) -> list[dict[str, Any]]:
+        row = await self.fetch_one(
+            "SELECT fields_json FROM ticket_view_types WHERE id = ?", (type_id,)
+        )
+        return json.loads(row["fields_json"] or "[]") if row else []
+
+    async def get_ticket_ping_roles(self, type_id: int) -> list[int]:
+        rows = await self.fetch_all(
+            "SELECT role_id FROM ticket_view_type_ping_roles WHERE type_id = ?", (type_id,)
+        )
+        return [row["role_id"] for row in rows]
+
+    async def get_ticket_roles(
+        self, guild_id: int, message_id: int, base_name: str
+    ) -> tuple[set[int], set[int]]:
+        """(ping_roles, higher_staff_roles) for one section of a posted panel."""
+        ping_rows = await self.fetch_all(
+            """
+            SELECT r.role_id
+            FROM ticket_views v
+            JOIN ticket_view_types t ON t.view_id = v.id
+            JOIN ticket_view_type_ping_roles r ON r.type_id = t.id
+            WHERE v.guild_id = ? AND v.message_id = ? AND t.ticket_base_name = ?
+            """,
+            (guild_id, message_id, base_name),
+        )
+        staff_rows = await self.fetch_all(
+            """
+            SELECT r.role_id
+            FROM ticket_views v
+            JOIN ticket_view_staff_roles r ON r.view_id = v.id
+            WHERE v.guild_id = ? AND v.message_id = ?
+            """,
+            (guild_id, message_id),
+        )
+        return {r["role_id"] for r in ping_rows}, {r["role_id"] for r in staff_rows}
+
+    async def add_ticket_type(
+        self,
+        view_id: int,
+        *,
+        label: str,
+        ticket_base_name: str,
+        description: str | None = None,
+        emoji: str | None = None,
+        channel_id: int | None = None,
+        fields: list[dict[str, Any]] | None = None,
+    ) -> int:
+        async with self.transaction() as conn:
+            row = await conn.fetchone(
+                """
+                SELECT COUNT(*) AS total,
+                       COALESCE(MAX(position), -1) + 1 AS next_position,
+                       COALESCE(SUM(ticket_base_name = ?), 0) AS taken
+                FROM ticket_view_types WHERE view_id = ?
+                """,
+                (ticket_base_name, view_id),
+            )
+            if row["total"] >= 25:
+                raise LilyError("A panel can hold at most 25 ticket types.")
+            if row["taken"]:
+                raise LilyError(f"Base name `{ticket_base_name}` is already used in this panel.")
+
+            cursor = await conn.execute(
+                """
+                INSERT INTO ticket_view_types
+                    (view_id, position, label, description, emoji, channel_id,
+                     ticket_base_name, fields_json, configs)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (view_id, row["next_position"], label, description, emoji, channel_id,
+                 ticket_base_name, json.dumps(fields or []), int(TicketTypeConfig.ALL)),
+            )
+            type_id = cursor.get_cursor().lastrowid
+            assert type_id is not None
+            return type_id
+
+    async def update_ticket_type(
+        self,
+        type_id: int,
+        *,
+        label: str,
+        description: str | None,
+        emoji: str | None,
+        channel_id: int | None,
+    ) -> None:
+        updated = await self.execute(
+            "UPDATE ticket_view_types SET label = ?, description = ?, emoji = ?, channel_id = ? WHERE id = ?",
+            (label, description, emoji, channel_id, type_id),
+            row_count=True,
+        )
+        if not updated:
+            raise LilyError("Ticket type not found.")
+
+    async def update_ticket_type_options(
+        self,
+        type_id: int,
+        *,
+        channel_emoji: str | None,
+        configs: TicketTypeConfig,
+        ping_roles: Collection[int],
+    ) -> None:
+        async with self.transaction() as conn:
+            if await conn.fetchone("SELECT id FROM ticket_view_types WHERE id = ?", (type_id,)) is None:
+                raise LilyError("Ticket type not found.")
+            await conn.execute(
+                "UPDATE ticket_view_types SET channel_emoji = ?, configs = ? WHERE id = ?",
+                (channel_emoji, int(configs), type_id),
+            )
+            await conn.execute("DELETE FROM ticket_view_type_ping_roles WHERE type_id = ?", (type_id,))
+            if ping_roles:
+                await conn.executemany(
+                    "INSERT INTO ticket_view_type_ping_roles (type_id, role_id) VALUES (?, ?)",
+                    [(type_id, role_id) for role_id in set(ping_roles)],
+                )
+
+    async def delete_ticket_type(self, view_id: int, type_id: int) -> None:
+        async with self.transaction() as conn:
+            row = await conn.fetchone(
+                """
+                SELECT COUNT(*) AS total, COALESCE(SUM(id = ?), 0) AS present
+                FROM ticket_view_types WHERE view_id = ?
+                """,
+                (type_id, view_id),
+            )
+            if not row["present"]:
+                raise LilyError("Ticket type not found.")
+            if row["total"] <= 1:
+                raise LilyError("A panel needs at least one ticket type.")
+            await conn.execute("DELETE FROM ticket_view_type_ping_roles WHERE type_id = ?", (type_id,))
+            await conn.execute("DELETE FROM ticket_view_types WHERE id = ?", (type_id,))
+
+    # ------------------------------ fields -------------------------------- #
+
+    async def set_ticket_fields(self, type_id: int, fields: list[dict[str, Any]]) -> None:
+        updated = await self.execute(
+            "UPDATE ticket_view_types SET fields_json = ? WHERE id = ?",
+            (json.dumps(fields), type_id),
+            row_count=True,
+        )
+        if not updated:
+            raise LilyError("Ticket type not found.")
+
+    async def save_ticket_field(
+        self,
+        type_id: int,
+        entry: dict[str, Any] | None,
+        *,
+        index: int | None = None,
+        expected: dict[str, Any] | None = None,
+    ) -> None:
+        async with self.transaction() as conn:
+            row = await conn.fetchone(
+                "SELECT fields_json FROM ticket_view_types WHERE id = ?", (type_id,)
+            )
+            if row is None:
+                raise LilyError("Ticket type not found.")
+            fields = json.loads(row["fields_json"] or "[]")
+
+            if index is None:
+                if len(fields) >= 5:
+                    raise LilyError(f"A form can hold at most 5 fields.")
+                fields.append(entry)
+            else:
+                if index >= len(fields) or (expected is not None and fields[index] != expected):
+                    raise LilyError("That field changed or no longer exists. Reopen the form fields.")
+                if entry is None:
+                    fields.pop(index)
+                else:
+                    fields[index] = entry
+
+            await conn.execute(
+                "UPDATE ticket_view_types SET fields_json = ? WHERE id = ?",
+                (json.dumps(fields), type_id),
+            )
+
+    # ------------------------------ import -------------------------------- #
+
     @staticmethod
     def validate_ticket_config(config: dict) -> None:
         tickets = config.get("Tickets")
         if not isinstance(config.get("BasicConfigurations"), dict) or not isinstance(tickets, list) or not tickets:
             raise LilyError("`BasicConfigurations` and a non-empty `Tickets` list are required.")
-
         if len(tickets) > 25:
-            raise LilyError("A panel can hold at most 25 ticket types.")
-
+            raise LilyError(f"A panel can hold at most 25 ticket types.")
         names = [ticket.get("ticket_base_name") for ticket in tickets]
         if not all(names) or not all(ticket.get("label") for ticket in tickets):
             raise LilyError("Every ticket needs a `label` and a `ticket_base_name`.")
-
         if len(set(names)) != len(names):
             raise LilyError("`ticket_base_name` must be unique within a panel.")
 
     async def save_ticket_view(
         self, guild_id: int, channel_id: int, message_id: int, config: dict
     ) -> TicketView:
-        """Create the panel row if needed and replace its config."""
         self.validate_ticket_config(config)
-
         basic = config.get("BasicConfigurations") or {}
         panel = config.get("PanelConfig") or {}
 
         async with self.transaction() as conn:
+            key = (guild_id, channel_id, message_id)
             await conn.execute(
-                """
-                INSERT OR IGNORE INTO ticket_views (guild_id, channel_id, message_id, config_json)
-                VALUES (?, ?, ?, '{}')
-                """,
-                (guild_id, channel_id, message_id),
+                "INSERT OR IGNORE INTO ticket_views (guild_id, channel_id, message_id) VALUES (?, ?, ?)", key
             )
             row = await conn.fetchone(
-                "SELECT id FROM ticket_views WHERE guild_id = ? AND channel_id = ? AND message_id = ?",
-                (guild_id, channel_id, message_id),
+                "SELECT id FROM ticket_views WHERE guild_id = ? AND channel_id = ? AND message_id = ?", key
             )
             view_id: int = row["id"]
 
-            for table in (
-                "ticket_view_settings",
-                "ticket_view_panel",
-                "ticket_view_staff_roles",
-                "ticket_view_types",
-            ):
+            await conn.execute(
+                "DELETE FROM ticket_view_type_ping_roles WHERE type_id IN "
+                "(SELECT id FROM ticket_view_types WHERE view_id = ?)",
+                (view_id,),
+            )
+            for table in ("ticket_view_settings", "ticket_view_panel",
+                          "ticket_view_staff_roles", "ticket_view_types"):
                 await conn.execute(f"DELETE FROM {table} WHERE view_id = ?", (view_id,))
 
             await conn.execute(
-                """
-                INSERT INTO ticket_view_settings
-                    (view_id, spawn_channel_id, logging_channel_id, ticket_type)
-                VALUES (?, ?, ?, ?)
-                """,
-                (
-                    view_id,
-                    _to_int(basic.get("TicketPanelSpawnChannel")),
-                    _to_int(basic.get("TicketLoggingHandler")),
-                    basic.get("TicketType"),
-                ),
+                "INSERT INTO ticket_view_settings (view_id, logging_channel_id, ticket_type) VALUES (?, ?, ?)",
+                (view_id, _to_int(basic.get("TicketLoggingHandler")), basic.get("TicketType")),
             )
-
             if panel:
                 await conn.execute(
                     """
-                    INSERT INTO ticket_view_panel
-                        (view_id, title, description, footer_text, thumbnail_url)
+                    INSERT INTO ticket_view_panel (view_id, title, description, footer_text, thumbnail_url)
                     VALUES (?, ?, ?, ?, ?)
                     """,
-                    (
-                        view_id,
-                        panel.get("title"),
-                        panel.get("description"),
-                        (panel.get("footer") or {}).get("text"),
-                        (panel.get("thumbnail") or {}).get("url"),
-                    ),
+                    (view_id, panel.get("title"), panel.get("description"),
+                     (panel.get("footer") or {}).get("text"), (panel.get("thumbnail") or {}).get("url")),
                 )
-
             staff_roles = {_to_int(r) for r in basic.get("higher_staffs_role_id") or []} - {None}
             if staff_roles:
                 await conn.executemany(
@@ -673,27 +1091,17 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             for position, ticket in enumerate(config["Tickets"]):
                 cursor = await conn.execute(
                     """
-                    INSERT INTO ticket_view_types (
-                        view_id, position, label, description, emoji,
-                        channel_id, channel_emoji, ticket_base_name, fields_json, configs
-                    )
+                    INSERT INTO ticket_view_types
+                        (view_id, position, label, description, emoji, channel_id,
+                         channel_emoji, ticket_base_name, fields_json, configs)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (
-                        view_id,
-                        position,
-                        ticket["label"],
-                        ticket.get("description"),
-                        ticket.get("emoji"),
-                        _to_int(ticket.get("channel_id")),
-                        ticket.get("channel_emoji"),
-                        ticket["ticket_base_name"],
-                        json.dumps(ticket.get("fields") or []),
-                        int(ticket.get("configs", TicketTypeConfig.ALL))
-                    ),
+                    (view_id, position, ticket["label"], ticket.get("description"), ticket.get("emoji"),
+                     _to_int(ticket.get("channel_id")), ticket.get("channel_emoji"),
+                     ticket["ticket_base_name"], json.dumps(ticket.get("fields") or []),
+                     int(ticket.get("configs", TicketTypeConfig.ALL))),
                 )
                 type_id = cursor.get_cursor().lastrowid
-
                 ping_roles = {_to_int(r) for r in ticket.get("ping_roles") or []} - {None}
                 if ping_roles:
                     await conn.executemany(
@@ -703,109 +1111,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
         view = await self.get_ticket_view(view_id=view_id)
         assert view is not None
-        return view
-
-    async def get_ticket_view(
-        self,
-        *,
-        view_id: int | None = None,
-        message_id: int | None = None,
-        guild_id: int | None = None,
-    ) -> TicketView | None:
-        """Load one panel completely (settings, embed, staff roles, ticket types + ping roles)."""
-        conditions, params = [], []
-        if view_id is not None:
-            conditions.append("v.id = ?")
-            params.append(view_id)
-        if message_id is not None:
-            conditions.append("v.message_id = ?")
-            params.append(message_id)
-        if guild_id is not None:
-            conditions.append("v.guild_id = ?")
-            params.append(guild_id)
-        if view_id is None and message_id is None:
-            raise ValueError("get_ticket_view needs view_id or message_id")
-
-        row = await self.fetch_one(
-            f"""
-            SELECT v.id, v.guild_id, v.channel_id, v.message_id,
-                   s.spawn_channel_id, s.logging_channel_id, s.ticket_type,
-                   p.view_id IS NOT NULL AS has_panel,
-                   p.title, p.description, p.footer_text, p.thumbnail_url
-            FROM ticket_views v
-            LEFT JOIN ticket_view_settings s ON s.view_id = v.id
-            LEFT JOIN ticket_view_panel p ON p.view_id = v.id
-            WHERE {' AND '.join(conditions)}
-            """,
-            tuple(params),
-        )
-        if row is None:
-            return None
-
-        staff_rows = await self.fetch_all(
-            "SELECT role_id FROM ticket_view_staff_roles WHERE view_id = ?", (row["id"],)
-        )
-        type_rows = await self.fetch_all(
-            """
-            SELECT id, label, description, emoji, channel_id, channel_emoji,
-                   ticket_base_name, fields_json, configs
-            FROM ticket_view_types
-            WHERE view_id = ?
-            ORDER BY position
-            """,
-            (row["id"],),
-        )
-        ping_rows = await self.fetch_all(
-            """
-            SELECT r.type_id, r.role_id
-            FROM ticket_view_type_ping_roles r
-            JOIN ticket_view_types t ON t.id = r.type_id
-            WHERE t.view_id = ?
-            """,
-            (row["id"],),
-        )
-        pings: defaultdict[int, list[int]] = defaultdict(list)
-        for ping in ping_rows:
-            pings[ping["type_id"]].append(ping["role_id"])
-
-        return TicketView(
-            id=row["id"],
-            guild_id=row["guild_id"],
-            channel_id=row["channel_id"],
-            message_id=row["message_id"],
-            spawn_channel_id=row["spawn_channel_id"],
-            logging_channel_id=row["logging_channel_id"],
-            ticket_type=row["ticket_type"],
-            panel=(
-                TicketPanel(
-                    title=row["title"],
-                    description=row["description"],
-                    footer_text=row["footer_text"],
-                    thumbnail_url=row["thumbnail_url"],
-                )
-                if row["has_panel"]
-                else None
-            ),
-            staff_role_ids=[r["role_id"] for r in staff_rows],
-            types=[TicketType.from_row(r, pings[r["id"]]) for r in type_rows],
-        )
-
-    async def get_ticket_views(self, guild_id: int | None = None) -> list[TicketView]:
-        query = "SELECT id FROM ticket_views"
-        params: tuple = ()
-        if guild_id is not None:
-            query += " WHERE guild_id = ?"
-            params = (guild_id,)
-
-        rows = await self.fetch_all(query + " ORDER BY id", params)
-        views = [await self.get_ticket_view(view_id=row["id"]) for row in rows]
-        return [view for view in views if view is not None]
-
-    async def delete_ticket_view(self, message_id: int) -> TicketView:
-        view = await self.get_ticket_view(message_id=message_id)
-        if view is None:
-            raise LilyError("Ticket panel not found.")
-        await self.execute("DELETE FROM ticket_views WHERE message_id = ?", (message_id,))
         return view
 
     # ----------------------------------------------------------------------- #

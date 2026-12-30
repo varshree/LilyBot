@@ -1,19 +1,29 @@
 from __future__ import annotations
 
-
-from ...features.leveling.utils.lily_leveling_utils import *
-from .models import *
+import json
+import re
+import sqlite3
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from enum import IntFlag
 from math import ceil
-from typing import Any, Collection, Generic, Literal, Optional, TypeVar
+from typing import (
+    Any,
+    Collection,
+    Dict,
+    Final,
+    Generic,
+    Literal,
+    Optional,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+)
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-
-import json
-import sqlite3
+from ...features.leveling.utils.lily_leveling_utils import *
+from .models import *
 
 
 T = TypeVar("T")
@@ -796,6 +806,7 @@ class Leaderboard:
     page: Page[LeaderboardEntry]
     target: Optional[LeaderboardEntry] = None
 
+
 @dataclass(frozen=True, slots=True)
 class TicketPanel:
     title: Optional[str] = None
@@ -819,8 +830,34 @@ class TicketTypeConfig(IntFlag):
 
 
 @dataclass(frozen=True, slots=True)
+class TicketSection:
+    id: int
+    view_id: int
+    ticket_base_name: str
+    label: str
+    description: Optional[str] = None
+    emoji: Optional[str] = None
+    field_count: int = 0
+    ping_role_count: int = 0
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> TicketSection:
+        return cls(
+            id=row["id"],
+            view_id=row["view_id"],
+            ticket_base_name=row["ticket_base_name"],
+            label=row["label"],
+            description=row["description"],
+            emoji=row["emoji"],
+            field_count=row["field_count"],
+            ping_role_count=row["ping_role_count"],
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class TicketType:
     id: int
+    view_id: int
     label: str
     ticket_base_name: str
 
@@ -831,13 +868,11 @@ class TicketType:
     channel_id: Optional[int] = None
     channel_emoji: Optional[str] = None
 
-    fields: list[dict[str, Any]] = field(default_factory=list, hash=False)
-    ping_roles: list[int] = field(default_factory=list, hash=False)
-
     @classmethod
-    def from_row(cls, row: sqlite3.Row, ping_roles: list[int]) -> TicketType:
+    def from_row(cls, row: sqlite3.Row) -> TicketType:
         return cls(
             id=row["id"],
+            view_id=row["view_id"],
             label=row["label"],
             ticket_base_name=row["ticket_base_name"],
             configs=TicketTypeConfig(row["configs"]),
@@ -845,12 +880,11 @@ class TicketType:
             emoji=row["emoji"],
             channel_id=row["channel_id"],
             channel_emoji=row["channel_emoji"],
-            fields=json.loads(row["fields_json"] or "[]"),
-            ping_roles=ping_roles,
         )
 
     def has_config_permission(self, permission: TicketTypeConfig) -> bool:
         return bool(self.configs & permission)
+
 
 @dataclass(frozen=True, slots=True)
 class TicketView:
@@ -858,16 +892,72 @@ class TicketView:
     guild_id: int
     channel_id: int
     message_id: int
-    spawn_channel_id: Optional[int] = None
+    name: Optional[str] = None
     logging_channel_id: Optional[int] = None
     ticket_type: Optional[str] = None
-    panel: Optional[TicketPanel] = None
-    staff_role_ids: list[int] = field(default_factory=list, hash=False)
-    types: list[TicketType] = field(default_factory=list, hash=False)
 
-    def get_type(self, base_name: str) -> Optional[TicketType]:
-        return next((t for t in self.types if t.ticket_base_name == base_name), None)
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> TicketView:
+        return cls(
+            id=row["id"],
+            guild_id=row["guild_id"],
+            channel_id=row["channel_id"],
+            message_id=row["message_id"],
+            name=row["panel_name"],
+            logging_channel_id=row["logging_channel_id"],
+            ticket_type=row["ticket_type"],
+        )
 
+
+@dataclass(frozen=True, slots=True)
+class TicketViewSummary:
+    id: int
+    guild_id: int
+    channel_id: int
+    message_id: int
+    title: Optional[str] = None
+    section_count: int = 0
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> TicketViewSummary:
+        return cls(
+            id=row["id"],
+            guild_id=row["guild_id"],
+            channel_id=row["channel_id"],
+            message_id=row["message_id"],
+            title=row["title"],
+            section_count=row["section_count"],
+        )
+
+
+TICKET_MODES: Final = {"channel": "Channel", "thread": "Thread"}
+TICKET_NAME_VALIDATOR = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+TicketFieldType: TypeAlias = Literal[
+        "short",
+        "long",
+        "member",
+        "roblox_user",
+        "guild_invite",
+        "file_upload",
+        "role_select",
+        "selector",
+        "radio_option",
+        "check_box",
+    ] 
+FIELD_TYPES: Final[Dict[TicketFieldType, Tuple[str, str]]]  = {
+    "short": ("Short text", "Accepts a short text response."),
+    "long": ("Long text", "Accepts a longer, multi-line text response."),
+    "member": ("Member", "Resolves a Discord member object for member-specific actions."),
+    "roblox_user": ("Roblox User", "Resolves a Roblox user"),
+    "guild_invite": ("Server invite", "Accepts a Discord server invite link."),
+    "file_upload": ("File upload", "Allows users to upload files as attachments."),
+    "role_select": ("Role select", "Allows users to select a role from the server."),
+    "selector": ("Select Options", "Allows users to choose one or more predefined options."),
+    "radio_option": ("Radio Options", "Allows users to select a single option from predefined choices."),
+    "check_box": ("Checkbox", "Allows users to toggle a predefined option on or off.")
+}
+TEXT_FIELD_TYPES: Final = {"short", "long", "member", "guild_invite"}
+DEFAULT_FIELDS: Final = [{"label": "Describe your issue", "type": "long", "length": 500}]
 
 
 @dataclass(frozen=True, slots=True)
@@ -876,3 +966,5 @@ class BlockedUser:
     blocked_by: int | None = None
     reason: str | None = None
     blocked_at: str | None = None
+
+

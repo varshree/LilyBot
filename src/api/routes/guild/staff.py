@@ -4,8 +4,8 @@ from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...dependencies import LilyBot, require, get_current_user_id
-from ...types.permissions import Permission
+from ...dependencies import GuildPermissions, LilyBot, require, get_current_user_id
+from ...types.permissions import any_perm
 
 from src.core.features.permissions.lily_permissions import has_permission_non_context
 
@@ -13,16 +13,56 @@ import discord
 
 router = APIRouter()
 
+STAFF_DISCORD = ("moderate_members", "manage_guild")
+STAFF_LIST = any_perm("staff_list", discord=STAFF_DISCORD)
+STAFF_DATA = any_perm("staff_data", discord=STAFF_DISCORD)
+QUOTA_CHECK = any_perm("quota_check", discord=STAFF_DISCORD)
+MOD_STATS = any_perm("ms", discord=STAFF_DISCORD)
+
+
+async def fetch_requester(guild: discord.Guild, user_id: int) -> discord.Member:
+    try:
+        return guild.get_member(user_id) or await guild.fetch_member(user_id)
+    except discord.NotFound:
+        raise HTTPException(403, "You are not a member of this server")
+    except discord.Forbidden:
+        raise HTTPException(403, "Missing permissions to fetch this member")
+    except discord.HTTPException:
+        raise HTTPException(502, "Failed to fetch member from Discord")
+
+
+def infraction_access(
+    bot: LilyBot, guild: discord.Guild, requester: discord.Member, staff_id: int
+) -> tuple[bool, bool]:
+    """Returns (can_view, can_view_issuer) for the person making the request."""
+    complete = has_permission_non_context(
+        bot=bot, member=requester, guild=guild,
+        command_name="infraction_add", permissions=("administrator",), match="any",
+    )
+    can_view = (
+        requester.id == staff_id
+        or complete
+        or has_permission_non_context(
+            bot=bot, member=requester, guild=guild,
+            command_name="infraction_show", permissions=("manage_guild",), match="any",
+        )
+    )
+    return can_view, complete
+
+
+def require_self_or_mod_stats(
+    staff_id: int,
+    perms: GuildPermissions,
+    user_id: int = Depends(get_current_user_id),
+) -> None:
+    if staff_id != user_id and not MOD_STATS.allows(perms.discord, perms.lily):
+        raise HTTPException(403, "Missing permissions")
+
 
 @router.get(
     "/{guild_id}/staff/all",
     dependencies=[
-        Depends(require(Permission(
-            lily=frozenset({"staff_list"}),
-            discord=frozenset({"moderate_members", "manage_guild"}),
-            lily_mode="any",
-            discord_mode="any"
-        )))
+        Depends(require(STAFF_LIST))
     ],
 )
 async def get_all_staffs(
@@ -30,13 +70,16 @@ async def get_all_staffs(
     bot: LilyBot
 ):
     guild = bot.get_guild(guild_id)
+    if guild is None:
+        raise HTTPException(404, "Guild not found")
+
     staffs = await bot.get_db.fetch_all_staffs(
         guild_id=guild_id
     )
 
     payload = asdict(staffs)
     for group in payload["roles"]:
-        role = guild.get_role(group["role_id"]) if guild else None
+        role = guild.get_role(group["role_id"])
         group["role_name"] = role.name if role else None
         group["role_icon_url"] = role.icon.url if role and role.icon else None
 
@@ -51,19 +94,15 @@ async def get_all_staffs(
 @router.get(
     "/{guild_id}/staff/{staff_id:int}",
     dependencies=[
-        Depends(require(Permission(
-            lily=frozenset({"staff_data"}),
-            discord=frozenset({"moderate_members", "manage_guild"}),
-            lily_mode="any",
-            discord_mode="any",
-        )))
+        Depends(require(STAFF_DATA))
     ],
 )
 async def get_staff(
     guild_id: int,
     staff_id: int,
     bot: LilyBot,
-    user_id: int = Depends(get_current_user_id)
+    perms: GuildPermissions,
+    user_id: int = Depends(get_current_user_id),
 ):
     guild = bot.get_guild(guild_id)
 
@@ -91,34 +130,11 @@ async def get_staff(
             detail="Failed to fetch member from Discord"
         )
 
-    """ Deciding view permissions """
-    is_self = staff_id == user_id
-    infraction_show = is_self or has_permission_non_context(
-        bot=bot,
-        member=staff,
-        guild=guild,
-        command_name="strike_show",
-        permissions=("manage_guild",),
-        match="any"
-    )
-
-    mod_stats = is_self or has_permission_non_context(
-        bot=bot,
-        member=staff,
-        guild=guild,
-        command_name="ms",
-        permissions=("manage_guild",),
-        match="any"
-    )
-
-    quota_history = has_permission_non_context(
-        bot=bot,
-        member=staff,
-        guild=guild,
-        command_name="quota_check",
-        permissions=("manage_guild",),
-        match="any"
-    )
+    # View permissions belong to the requester, not the staff member being viewed
+    requester = await fetch_requester(guild, user_id)
+    infraction_show, _ = infraction_access(bot, guild, requester, staff_id)
+    mod_stats = staff_id == user_id or MOD_STATS.allows(perms.discord, perms.lily)
+    quota_history = QUOTA_CHECK.allows(perms.discord, perms.lily)
 
     profile = await bot.get_db.get_staff_profile(
         staff_id=staff_id,
@@ -134,6 +150,7 @@ async def get_staff(
     staff_profile = asdict(profile)
     user = staff_profile["staff"]["member"]["user"]
     user.update({
+        "id": str(staff.id),
         "avatar_url": staff.display_avatar.url,
         "avatar_decoration_url": getattr(staff.avatar_decoration, "url", None),
         "banner_url": getattr(staff.display_banner, "url", None),
@@ -141,7 +158,7 @@ async def get_staff(
 
     staff_profile["role_ids"] = [
         {
-            "id": role.id,
+            "id": str(role.id),
             "name": role.name,
             "icon_url": role.icon.url if role.icon else None,
         }
@@ -160,12 +177,7 @@ async def get_staff(
 @router.get(
     "/{guild_id}/staff/{staff_id:int}/quota",
     dependencies=[
-        Depends(require(Permission(
-            lily=frozenset({"quota_check"}),
-            discord=frozenset({"moderate_members", "manage_guild"}),
-            lily_mode="any",
-            discord_mode="any",
-        )))
+        Depends(require(QUOTA_CHECK))
     ],
 )
 async def get_staff_quota(
@@ -255,15 +267,9 @@ async def get_staff_quota(
 @router.get(
     "/{guild_id}/staff/{staff_id:int}/ms",
     dependencies=[
-        Depends(require(Permission(
-            lily=frozenset({"ms"}),
-            discord=frozenset({"moderate_members", "manage_guild"}),
-            lily_mode="any",
-            discord_mode="any",
-        )))
+        Depends(require_self_or_mod_stats)
     ],
 )
-
 async def get_staff_ms(
     guild_id: int,
     staff_id: int,
@@ -294,35 +300,8 @@ async def get_staff_infractions(
     if guild is None:
         raise HTTPException(404, "Guild not found")
 
-    try:
-        requester = guild.get_member(user_id) or await guild.fetch_member(user_id)
-    except discord.NotFound:
-        raise HTTPException(403, "You are not a member of this server")
-    except discord.Forbidden:
-        raise HTTPException(403, "Missing permissions to fetch this member")
-    except discord.HTTPException:
-        raise HTTPException(502, "Failed to fetch member from Discord")
-
-    can_view_complete = has_permission_non_context(
-        bot=bot,
-        member=requester,
-        guild=guild,
-        command_name="strike_add",
-        permissions=("administrator",),
-        match="any",
-    )
-    can_view = (
-        staff_id == user_id
-        or can_view_complete
-        or has_permission_non_context(
-            bot=bot,
-            member=requester,
-            guild=guild,
-            command_name="strike_show",
-            permissions=("manage_guild",),
-            match="any",
-        )
-    )
+    requester = await fetch_requester(guild, user_id)
+    can_view, can_view_complete = infraction_access(bot, guild, requester, staff_id)
     if not can_view:
         raise HTTPException(403, "You cannot view this staff member's infractions")
 
@@ -336,11 +315,11 @@ async def get_staff_infractions(
         page_size=page_size,
     )
 
-    user_ids = set({
-        user_id
+    user_ids = {
+        uid
         for strike in infractions.items
-        for user_id in (strike.issued_to_id, strike.issued_by_id)
-    })
+        for uid in (strike.issued_to_id, strike.issued_by_id)
+    }
 
     users = await bot.get_db.get_users(user_ids)
     every = (await db.fetch_staff_strikes(
@@ -356,20 +335,20 @@ async def get_staff_infractions(
         "by_type": Counter(s.type for s in every),
     }
 
+    def user_payload(uid: int) -> dict[str, Any]:
+        user = users.get(uid)  # may be missing from the database
+        return {
+            "id": str(uid),
+            "username": user.username if user else None,
+            "avatar_url": user.avatar_url if user else None,
+        }
+
     return {
         "items": [
             {
                 "id": strike.id,
-                "issued_to": {
-                    "id": str(strike.issued_to_id),
-                    "username": users[strike.issued_to_id].username,
-                    "avatar_url": users[strike.issued_to_id].avatar_url,
-                },
-                "issued_by": {
-                    "id": str(strike.issued_by_id),
-                    "username": users[strike.issued_by_id].username,
-                    "avatar_url": users[strike.issued_by_id].avatar_url,
-                } if can_view_complete else None,
+                "issued_to": user_payload(strike.issued_to_id),
+                "issued_by": user_payload(strike.issued_by_id) if can_view_complete else None,
                 "reason": strike.reason,
                 "type": strike.type,
                 "date": strike.date,

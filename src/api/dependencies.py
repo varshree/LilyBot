@@ -65,3 +65,14 @@ GuildPermissions = Annotated[
     GuildPermissionData,
     Depends(get_permissions),
 ]
+
+def get_guild(guild_id: str, bot: LilyBot) -> discord.Guild:
+    if not guild_id.isdigit():
+        raise HTTPException(400, "Invalid guild ID")
+    guild = bot.get_guild(int(guild_id))
+    if not guild:
+        raise HTTPException(404, "Guild not found")
+    return guild
+
+
+Guild = Annotated[discord.Guild, Depends(get_guild)]

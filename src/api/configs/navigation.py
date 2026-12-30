@@ -61,6 +61,22 @@ USER_NAVIGATION = [
 ]
 
 GUILD_NAVIGATION = [
+    NavSection(title="Server", items=[
+        NavItem(
+            id="personalize",
+            label="Personalize Lily",
+            icon="flower",
+            path="/dashboard/guilds/{guild_id}/lily",
+            permissions=perm(discord=("administrator",))
+        ),
+        NavItem(
+            id="permissions",
+            label="Command Permissions",
+            icon="shield-check",
+            path="/dashboard/guilds/{guild_id}/permissions",
+            permissions=any_perm("set_permission", discord=("administrator",))
+        )
+    ]),
     NavSection(title="Moderation", items=[
         NavItem(
             id="moderation",
@@ -252,43 +268,19 @@ GUILD_NAVIGATION = [
 
     NavSection(title="Tickets", items=[
         NavItem(
-            id="tickets",
-            label="All Tickets",
+            id="ticket_configuration",
+            label="Configuration",
             icon="ticket",
-            path="/dashboard/guilds/{guild_id}/tickets",
+            path="/dashboard/guilds/{guild_id}/ticket",
             permissions=any_perm(
-                "ticket_retrieve",
-                "ticket_stats",
-                "ticket_update",
-                "ticket_close",
+                "ticket_dashboard"
             ),
-        ),
-        NavItem(
-            id="ticket_panels",
-            label="Panels",
-            icon="browser",
-            children=[
-                NavLeaf(
-                    id="ticket_panels_overview",
-                    label="All Panels",
-                    icon="squares-four",
-                    path="/dashboard/guilds/{guild_id}/tickets/panels",
-                    permissions=PANELS,
-                ),
-                NavLeaf(
-                    id="ticket_panels_config",
-                    label="Configuration",
-                    icon="gear",
-                    path="/dashboard/guilds/{guild_id}/tickets/panels/configuration",
-                    permissions=PANELS,
-                ),
-            ],
         ),
         NavItem(
             id="ticket_blocked",
             label="Blocked Users",
             icon="prohibit",
-            path="/dashboard/guilds/{guild_id}/tickets/blocked",
+            path="/dashboard/guilds/{guild_id}/ticket/blocked",
             permissions=perm("ticket_block"),
         ),
     ]),

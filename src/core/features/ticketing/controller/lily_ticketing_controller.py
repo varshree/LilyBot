@@ -68,7 +68,7 @@ async def initialize_ticket_view(bot):
         bot_db = _bot.db
         assert bot_db is not None
 
-        panels = await bot_db.get_ticket_views()
+        panels = await bot_db.get_ticket_views(guild_id=None)
 
         if not panels:
             logger.info("[InitializeTicketView] No ticket panels found.")
@@ -95,7 +95,7 @@ async def initialize_ticket_view(bot):
                         continue
 
                 try:
-                    selector_view = TicketSelectComponent(panel.panel, panel.types)
+                    selector_view = await TicketSelectComponent.from_db(bot_db, view_id)
                 except Exception:
                     logger.exception(
                         "[InitializeTicketView] Could not build panel %s (channel %s)",
@@ -482,7 +482,7 @@ async def ticket_close(interaction: discord.Interaction, reason: str="No reason 
                     "[TICKET CLOSE] Failed to generate transcript for ticket_id=%s",
                     ticket_id,
                 )
-                return await interaction.response.send_message("Failed to generate transcript.")
+                return await interaction.followup.send("Failed to generate transcript.", ephemeral=True)
 
 
             transcript_file = discord.File(

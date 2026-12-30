@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Literal, Annotated
 from discord import Permissions
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator, Field
 
 Mode = Literal["all", "any"]
 
@@ -58,3 +58,11 @@ FORMS = any_perm("application_dashboard", "application_management")
 PANELS = perm("ticket_dashboard", discord=MANAGE_GUILD)
 LEVELING = perm("leveling_management", discord=MANAGE_GUILD)
 CUSTOM_ROLES = perm("configure_role", discord=("manage_roles",))
+
+
+RoleId = Annotated[str, Field(pattern=r"^\d{17,20}$")]
+
+class RoleChange(BaseModel):
+    commands: list[str] = Field(min_length=1)
+    add: list[RoleId] = []
+    remove: list[RoleId] = []
