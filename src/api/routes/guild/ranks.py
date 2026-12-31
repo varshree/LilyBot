@@ -13,7 +13,7 @@ router = APIRouter()
     dependencies=[
         Depends(require(Permission(
             lily=frozenset({"staff_list"}),
-            discord=frozenset({"moderate_members", "manage_guild"}),
+            discord=frozenset({"moderate_members", "manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))
@@ -49,7 +49,7 @@ async def get_staff_ranks(
     "/{guild_id}/staff/ranks",
     dependencies=[Depends(require(Permission(
         lily=frozenset({"rank_configure"}),
-        discord=frozenset({"manage_guild", "manage_roles"}),
+        discord=frozenset({"manage_guild", "manage_roles", "administrator"}),
         lily_mode="any",
         discord_mode="all",
     )))],
@@ -83,7 +83,7 @@ async def set_staff_ranks(guild_id: int, body: list[str], bot: LilyBot):
     dependencies=[
         Depends(require(Permission(
             lily=frozenset({"rank_history"}),
-            discord=frozenset({"manage_guild"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))

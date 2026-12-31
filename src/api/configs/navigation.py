@@ -88,7 +88,7 @@ GUILD_NAVIGATION = [
                     label="Overview",
                     icon="squares-four",
                     path="/dashboard/guilds/{guild_id}/moderation",
-                    permissions=perm("moderation_insights"),
+                    permissions=perm("modlogs", "case_list", "moderation_insights", lily_mode="any"),
                 ),
                 NavLeaf(
                     id="cases",
@@ -97,6 +97,7 @@ GUILD_NAVIGATION = [
                     path="/dashboard/guilds/{guild_id}/cases",
                     permissions=any_perm(
                         "modlogs",
+                        "case_list"
                         "case_edit",
                         "case_delete",
                         discord=("moderate_members", "ban_members"),
@@ -266,10 +267,10 @@ GUILD_NAVIGATION = [
         ),
     ]),
 
-    NavSection(title="Tickets", items=[
+    NavSection(title="Ticketing System", items=[
         NavItem(
             id="ticket_configuration",
-            label="Configuration",
+            label="Configure Tickets",
             icon="ticket",
             path="/dashboard/guilds/{guild_id}/ticket",
             permissions=any_perm(

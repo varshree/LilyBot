@@ -130,7 +130,6 @@ async def get_staff(
             detail="Failed to fetch member from Discord"
         )
 
-    # View permissions belong to the requester, not the staff member being viewed
     requester = await fetch_requester(guild, user_id)
     infraction_show, _ = infraction_access(bot, guild, requester, staff_id)
     mod_stats = staff_id == user_id or MOD_STATS.allows(perms.discord, perms.lily)
@@ -336,7 +335,7 @@ async def get_staff_infractions(
     }
 
     def user_payload(uid: int) -> dict[str, Any]:
-        user = users.get(uid)  # may be missing from the database
+        user = users.get(uid)
         return {
             "id": str(uid),
             "username": user.username if user else None,

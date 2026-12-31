@@ -12,8 +12,8 @@ router = APIRouter()
     "/{guild_id}/quota",
     dependencies=[
         Depends(require(Permission(
-            lily=frozenset({"quota_check"}),
-            discord=frozenset({"manage_guild"}),
+            lily=frozenset({"quota_manage"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))
@@ -62,8 +62,8 @@ async def get_quotas(
     "/{guild_id}/quota/{quota_id}",
     dependencies=[
         Depends(require(Permission(
-            lily=frozenset({"quota_check"}),
-            discord=frozenset({"manage_guild"}),
+            lily=frozenset({"quota_manage"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))
@@ -115,7 +115,7 @@ async def get_quota(
     dependencies=[
         Depends(require(Permission(
             lily=frozenset({"quota_manage"}),
-            discord=frozenset({"manage_guild"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))
@@ -164,7 +164,7 @@ async def create_quota(
     dependencies=[
         Depends(require(Permission(
             lily=frozenset({"quota_manage"}),
-            discord=frozenset({"manage_guild"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))
@@ -225,7 +225,7 @@ async def update_quota(
     dependencies=[
         Depends(require(Permission(
             lily=frozenset({"quota_manage"}),
-            discord=frozenset({"manage_guild"}),
+            discord=frozenset({"manage_guild", "administrator"}),
             lily_mode="any",
             discord_mode="any",
         )))

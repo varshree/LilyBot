@@ -13,7 +13,7 @@ router = APIRouter()
     "/{guild_id}/case/overview",
     dependencies=[
         Depends(require(Permission(
-            lily=frozenset({"modlogs"}),
+            lily=frozenset({"modlogs", "case_list"}),
             discord=frozenset({"moderate_members", "manage_guild"}),
             lily_mode="any",
             discord_mode="any",
@@ -31,7 +31,7 @@ async def case_overview(
     "/{guild_id}/case",
     dependencies=[
         Depends(require(Permission(
-            lily=frozenset({"modlogs"}),
+            lily=frozenset({"modlogs", "case_list"}),
             discord=frozenset({"moderate_members", "manage_guild"}),
             lily_mode="any",
             discord_mode="any",
