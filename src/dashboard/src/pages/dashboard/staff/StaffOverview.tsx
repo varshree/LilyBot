@@ -32,13 +32,14 @@ function StaffSkeleton() {
             {Array.from({ length: cards }, (_, i) => (
               <div
                 key={i}
-                className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-3 py-4 lg:gap-3 lg:py-8"
+                className="flex h-60 flex-col justify-end gap-2 rounded-2xl border border-border bg-card p-3 lg:h-86"
               >
-                <Skeleton className="size-16 rounded-full lg:size-36" />
                 <Skeleton className="h-4 w-24 max-w-full" />
                 <Skeleton className="h-3 w-20 max-w-full" />
-                <Skeleton className="h-5 w-20 rounded-full" />
-                <Skeleton className="h-3 w-24 max-w-full" />
+                <div className="flex justify-between gap-2">
+                  <Skeleton className="h-6 w-20 rounded-full" />
+                  <Skeleton className="h-4 w-20 self-center" />
+                </div>
               </div>
             ))}
           </div>
@@ -49,7 +50,7 @@ function StaffSkeleton() {
 }
 
 const GRID =
-  "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] lg:gap-4";
+  "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,11rem)] lg:grid-cols-[repeat(auto-fill,15rem)] lg:gap-4";
 
 function RoleSection({
   group,
@@ -71,19 +72,15 @@ function RoleSection({
           {group.staff.length}
         </span>
       </h2>
-      {group.staff.length ? (
-        <div className={GRID}>
-          {group.staff.map((entry) => (
-            <StaffCard
-              key={entry.staff.member.user.id}
-              entry={entry}
-              guildId={guildId}
-            />
-          ))}
-        </div>
-      ) : (
-        <p className={`text-sm ${MUTED}`}>No one holds this role yet.</p>
-      )}
+      <div className={GRID}>
+        {group.staff.map((entry) => (
+          <StaffCard
+            key={entry.staff.member.user.id}
+            entry={entry}
+            guildId={guildId}
+          />
+        ))}
+      </div>
     </section>
   );
 }
@@ -111,6 +108,9 @@ export default function StaffOverview() {
   const { data, error, isPending } = useStaffOverview(guildId);
   const counts = data?.counts.staff;
   const forbidden = error instanceof HttpError && error.status === 403;
+  const filledRoles = (data?.roles ?? [])
+    .filter((group) => group.staff.length > 0)
+    .sort((a, b) => a.priority - b.priority);
 
   if (isPending) return <StaffSkeleton />;
 
@@ -135,14 +135,16 @@ export default function StaffOverview() {
               : "Couldn’t load the staff list."}
           </p>
         </div>
-      ) : data.roles.length ? (
-        [...data.roles]
-          .sort((a, b) => a.priority - b.priority)
-          .map((group) => (
-            <RoleSection key={group.role_id} group={group} guildId={guildId!} />
-          ))
+      ) : filledRoles.length ? (
+        filledRoles.map((group) => (
+          <RoleSection key={group.role_id} group={group} guildId={guildId!} />
+        ))
       ) : (
-        <p className={MUTED}>No staff roles are set up for this server.</p>
+        <p className={MUTED}>
+          {data.roles.length
+            ? "No one holds a staff role yet."
+            : "No staff roles are set up for this server."}
+        </p>
       )}
     </div>
   );
