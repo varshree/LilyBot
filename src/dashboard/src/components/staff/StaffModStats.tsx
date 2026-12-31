@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
-import Button from "../button/Button";
 import {
   ChartContainer,
   ChartLegend,
@@ -10,32 +9,28 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import type { ModPeriod, ModRange, ModStatsData } from "@/hooks/types";
 import { useStaffModStats } from "@/hooks/useStaffOverview";
 import { HttpError } from "@/lib/api";
 
 const MUTED = "text-(--color-text-secondary)";
 
-const PERIOD_OPTIONS: [ModPeriod, string][] = [
-  ["day", "Today"],
-  ["week", "Week"],
-  ["month", "Month"],
+const RANGES: {
+  key: ModRange;
+  label: string;
+  period: ModPeriod;
+}[] = [
+  { key: "today", label: "Today", period: "day" },
+  { key: "week", label: "Week", period: "week" },
+  { key: "month", label: "Month", period: "month" },
+  { key: "total", label: "Total", period: "month" },
 ];
 
-const RANGE_OPTIONS: [ModRange, string][] = [
-  ["today", "Today"],
-  ["week", "Week"],
-  ["month", "Month"],
-  ["total", "Total"],
-];
+const CURRENT_LABEL: Record<ModPeriod, string> = {
+  day: "Today",
+  week: "This week",
+  month: "This month",
+};
 
 const PREVIOUS_LABEL: Record<ModPeriod, string> = {
   day: "Yesterday",
@@ -43,43 +38,19 @@ const PREVIOUS_LABEL: Record<ModPeriod, string> = {
   month: "Last month",
 };
 
-function Toggle<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: [T, string][];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex gap-2">
-      {options.map(([key, text]) => (
-        <Button
-          key={key}
-          size="sm"
-          variant={key === value ? "primary" : "secondary"}
-          aria-pressed={key === value}
-          className="flex-1 px-2"
-          onClick={() => onChange(key)}
-        >
-          {text}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 // adds up every type per point; stays null (no line) if no type has a value
 function sum(values: (number | null)[]) {
   const known = values.filter((v) => v !== null);
   return known.length ? known.reduce((a, b) => a + b, 0) : null;
 }
 
-function Comparison({ graphs }: { graphs: ModStatsData["graphs"] }) {
-  const [period, setPeriod] = useState<ModPeriod>("day");
+function Comparison({
+  graphs,
+  period,
+}: {
+  graphs: ModStatsData["graphs"];
+  period: ModPeriod;
+}) {
   const stats = graphs.periods[period];
   const series = Object.values(stats.by_type);
   const points = (series[0]?.points ?? []).map((point, i) => ({
@@ -90,7 +61,7 @@ function Comparison({ graphs }: { graphs: ModStatsData["graphs"] }) {
 
   const config = {
     current: {
-      label: PERIOD_OPTIONS.find(([key]) => key === period)![1],
+      label: CURRENT_LABEL[period],
       color: "var(--color-primary)",
     },
     previous: {
@@ -101,12 +72,7 @@ function Comparison({ graphs }: { graphs: ModStatsData["graphs"] }) {
 
   return (
     <section className="space-y-3">
-      <Toggle
-        label="Chart period"
-        options={PERIOD_OPTIONS}
-        value={period}
-        onChange={setPeriod}
-      />
+      <h3 className="font-semibold">{CURRENT_LABEL[period]}’s activity</h3>
 
       <p className="flex items-baseline gap-2">
         <span className="text-2xl font-bold tabular-nums">
@@ -121,7 +87,7 @@ function Comparison({ graphs }: { graphs: ModStatsData["graphs"] }) {
       </p>
 
       {points.length ? (
-        <ChartContainer config={config} className="h-52 w-full">
+        <ChartContainer config={config} className="h-48 w-full">
           <LineChart
             accessibilityLayer
             data={points}
@@ -166,42 +132,52 @@ function Comparison({ graphs }: { graphs: ModStatsData["graphs"] }) {
   );
 }
 
-function TypeTable({ byType }: { byType: ModStatsData["by_type"] }) {
-  const [range, setRange] = useState<ModRange>("today");
+function RangePanels({
+  byType,
+  value,
+  onChange,
+}: {
+  byType: ModStatsData["by_type"];
+  value: ModRange;
+  onChange: (value: ModRange) => void;
+}) {
   const rows = Object.entries(byType);
 
   return (
-    <section className="space-y-3">
-      <Toggle
-        label="Table range"
-        options={RANGE_OPTIONS}
-        value={range}
-        onChange={setRange}
-      />
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Type</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(([type, counts]) => (
-            <TableRow key={type}>
-              <TableCell className="capitalize">{type}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {counts[range]}
-              </TableCell>
-            </TableRow>
-          ))}
-          <TableRow className="font-semibold">
-            <TableCell>All</TableCell>
-            <TableCell className="text-right tabular-nums">
-              {rows.reduce((total, [, counts]) => total + counts[range], 0)}
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+    <section className="space-y-2">
+      <fieldset className="grid grid-cols-4 gap-2">
+        <legend className="sr-only">Time range</legend>
+        {RANGES.map(({ key, label }) => (
+          <label
+            key={key}
+            className="flex min-w-0 cursor-pointer flex-col items-center rounded-xl border border-border bg-card py-2 transition-colors hover:bg-(--color-accent-light)/40 has-checked:border-(--color-primary) has-checked:bg-(--color-accent-light) has-focus-visible:ring-2 has-focus-visible:ring-(--color-primary)"
+          >
+            <input
+              type="radio"
+              name="mod-range"
+              className="sr-only"
+              checked={value === key}
+              onChange={() => onChange(key)}
+            />
+            <span className="text-xl font-bold tabular-nums">
+              {rows.reduce((total, [, counts]) => total + counts[key], 0)}
+            </span>
+            <span className={`text-xs ${MUTED}`}>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <dl className="grid grid-cols-2 gap-x-4 px-1 sm:grid-cols-3">
+        {rows.map(([type, counts]) => (
+          <div
+            key={type}
+            className="flex justify-between gap-2 border-b border-border py-1.5 text-sm"
+          >
+            <dt className={`truncate capitalize ${MUTED}`}>{type}</dt>
+            <dd className="font-semibold tabular-nums">{counts[value]}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -214,6 +190,7 @@ export default function StaffModStats({
   userId: string;
 }) {
   const { data, error, isPending } = useStaffModStats(guildId, userId);
+  const [range, setRange] = useState<ModRange>("today");
 
   if (isPending) return <Skeleton className="h-80 rounded-xl" />;
   if (!data)
@@ -226,9 +203,12 @@ export default function StaffModStats({
     );
 
   return (
-    <div className="space-y-6">
-      <Comparison graphs={data.graphs} />
-      <TypeTable byType={data.by_type} />
+    <div className="space-y-4">
+      <RangePanels byType={data.by_type} value={range} onChange={setRange} />
+      <Comparison
+        graphs={data.graphs}
+        period={RANGES.find((r) => r.key === range)!.period}
+      />
     </div>
   );
 }

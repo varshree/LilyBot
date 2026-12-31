@@ -128,7 +128,7 @@ export default function StaffCard({
           className={`gap-0 overflow-y-auto p-0 ${
             side === "bottom"
               ? "data-[side=bottom]:h-dvh max-h-dvh rounded-none"
-              : "data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
+              : "data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
           }`}
         >
           <SheetTitle className="sr-only">{name}’s profile</SheetTitle>

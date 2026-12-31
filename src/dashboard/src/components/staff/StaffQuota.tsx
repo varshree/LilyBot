@@ -39,36 +39,64 @@ function RoleName({ role }: { role: Role | null }) {
   );
 }
 
-function Meter({
+function Ring({
   label,
   current,
   required,
+  excused,
 }: {
   label: string;
   current: number;
   required: number;
+  excused: boolean;
 }) {
   if (required <= 0) return null;
+  const percent = Math.min(current / required, 1) * 100;
+  const [track, bar] =
+    current >= required
+      ? ["stroke-(--color-accent-light)", "stroke-(--color-accent)"]
+      : excused
+        ? ["stroke-(--color-accent-light)", "stroke-(--color-text-secondary)"]
+        : ["stroke-red-500/25", "stroke-red-500"];
+
   return (
-    <div className="space-y-1 text-sm">
-      <div className="flex justify-between">
-        <span className={MUTED}>{label}</span>
-        <span className="tabular-nums">
-          {current} / {required}
-        </span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuenow={Math.min(current, required)}
-        aria-valuemin={0}
-        aria-valuemax={required}
-        className="h-2 overflow-hidden rounded-full bg-(--color-accent-light)"
-      >
-        <div
-          className="h-full rounded-full bg-(--color-accent)"
-          style={{ width: `${Math.min(current / required, 1) * 100}%` }}
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.min(current, required)}
+      aria-valuemin={0}
+      aria-valuemax={required}
+      aria-valuetext={`${current} of ${required}`}
+      className="relative aspect-square w-full max-w-36"
+    >
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+        <circle
+          cx="50"
+          cy="50"
+          r="45"
+          fill="none"
+          strokeWidth="7"
+          className={track}
         />
+        {percent > 0 && (
+          <circle
+            cx="50"
+            cy="50"
+            r="45"
+            fill="none"
+            strokeWidth="7"
+            strokeLinecap="round"
+            pathLength="100"
+            strokeDasharray={`${percent} 100`}
+            className={bar}
+          />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+        <span className="text-base font-bold tabular-nums sm:text-lg">
+          {current}/{required}
+        </span>
+        <span className={`text-xs ${MUTED}`}>{label}</span>
       </div>
     </div>
   );
@@ -94,6 +122,7 @@ export default function StaffQuota({
     );
 
   const [label, tone] = STATUS[data.status];
+  const excused = data.status === "on_loa" || data.status === "retired";
 
   return (
     <div className="space-y-4">
@@ -109,13 +138,10 @@ export default function StaffQuota({
               {Math.round(e.progress * 100)}%
             </span>
           </div>
-          <Meter label="Messages" {...e.messages} />
-          <Meter label="Mod Stats" {...e.mod_stats} />
-          {e.failed_reasons.map((reason) => (
-            <p key={reason} className="text-sm text-red-500">
-              {reason}
-            </p>
-          ))}
+          <div className="flex justify-center gap-4 sm:gap-10">
+            <Ring label="Messages" {...e.messages} excused={excused} />
+            <Ring label="Mod Stats" {...e.mod_stats} excused={excused} />
+          </div>
         </Card>
       ))}
 
