@@ -1,4 +1,4 @@
-import type { Change, DiscordUserRef, GuildRef, Pagination } from "./common";
+import type { DiscordUserRef, GuildRef, Pagination } from "./common";
 
 export type Case = {
   id: number | string;
@@ -33,52 +33,42 @@ export type GuildCasesResponse = { cases: GuildCase[]; pagination: Pagination };
 
 export type CaseWindow = "7d" | "30d" | "90d";
 
-export type CaseWindowSide = {
-  start: string;
-  end: string;
-  total_cases: number;
-  unique_moderators: number;
-  unique_targets: number;
-  top_targets: { id: string; cases: number }[];
+export type Metric = {
+  value: number;
+  change: number;
+  percentage_change: number | null;
 };
+
+type Delta = Omit<Metric, "value">;
 
 export type CaseDailyPoint = {
   date: string;
-  previous_date: string;
-  current: number;
-  previous: number;
-  rolling_7d_avg: number | null;
-  is_partial: boolean;
+  cases: number;
   unique_targets: number;
-  previous_unique_targets: number;
   unique_moderators: number;
-  previous_unique_moderators: number;
+};
+
+export type CaseTypeRow = Delta & {
+  type: string;
+  cases: number;
+  percentage: number;
 };
 
 export type CasePeriodData = {
-  current: CaseWindowSide;
-  previous: CaseWindowSide;
-  comparison: {
-    total_cases: Change;
-    unique_targets: Change;
-    unique_moderators: Change;
-    by_type: (Change & { type: string })[];
+  summary: {
+    total_cases: Metric;
+    unique_targets: Metric;
+    unique_moderators: Metric;
   };
-  charts: {
-    daily: CaseDailyPoint[];
-    moderators: { moderator_id: string; current: number; previous: number }[];
-  };
+  daily: CaseDailyPoint[];
+  by_type: CaseTypeRow[];
+  moderators: (Delta & { moderator_id: string; cases: number })[];
+  top_targets: { id: string; cases: number }[];
   insights: {
-    most_common_action: {
-      type: string;
-      cases: number;
-      percentage: number;
-    } | null;
+    most_common_action: CaseTypeRow | null;
     average_cases_per_complete_day: number | null;
     peak: { cases: number; dates: string[] };
-    trend: {
-      direction: TrendDirection;
-    };
+    trend: { direction: TrendDirection };
   };
 };
 

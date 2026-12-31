@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useParams } from "react-router";
 import {
   ArrowDownRightIcon,
@@ -9,20 +9,9 @@ import {
   UsersIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import {
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Area, AreaChart, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -36,32 +25,19 @@ import {
 import { useCaseOverview } from "@/hooks/useCaseOverview";
 import type {
   CasePeriodData,
+  CaseTypeRow,
   CaseWindow,
-  Change,
   DiscordUserRef,
+  Metric,
   TrendDirection,
 } from "@/hooks/types";
 
 const PERIODS: CaseWindow[] = ["7d", "30d", "90d"];
 const config = {
-  current: { label: "This period", color: "var(--color-accent)" },
-  previous: { label: "Last period", color: "var(--color-text-secondary)" },
-  rolling_7d_avg: {
-    label: "7-day average",
-    color: "light-dark(#2563eb, #60a5fa)",
-  },
+  cases: { label: "Cases", color: "var(--color-accent)" },
 } satisfies ChartConfig;
 
-const PIE_COLORS = [
-  "light-dark(#2563eb, #60a5fa)",
-  "var(--color-accent)",
-  "light-dark(#0f766e, #2dd4bf)",
-  "light-dark(#7c3aed, #a78bfa)",
-  "light-dark(#db2777, #f472b6)",
-  "light-dark(#dc2626, #f87171)",
-  "light-dark(#65a30d, #a3e635)",
-  "light-dark(#475569, #94a3b8)",
-];
+const PIE_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--series-${i})`);
 
 const muted = "text-(--color-text-secondary)";
 const panel =
@@ -79,28 +55,28 @@ const getName = (user?: DiscordUserRef) => user?.username;
 const handle = (id: string, user?: DiscordUserRef) =>
   `@${getName(user) ?? `${id.slice(0, 10)}…`}`;
 
-function Delta({ c }: { c: Change }) {
+function Delta({ c }: { c: Omit<Metric, "value"> }) {
   const Icon =
-    c.difference > 0
+    c.change > 0
       ? ArrowUpRightIcon
-      : c.difference < 0
+      : c.change < 0
         ? ArrowDownRightIcon
         : MinusIcon;
   const tone =
-    c.difference > 0
-      ? "text-[light-dark(#15803d,#4ade80)] bg-green-500/15"
-      : c.difference < 0
-        ? "text-[light-dark(#b91c1c,#f87171)] bg-red-500/15"
-        : `${muted} bg-gray-500/15`;
-  const sign = c.difference > 0 ? "+" : "";
+    c.change > 0
+      ? "text-(--color-positive) bg-(--color-positive)/12"
+      : c.change < 0
+        ? "text-(--color-negative) bg-(--color-negative)/12"
+        : `${muted} bg-(--color-accent-light)`;
+  const sign = c.change > 0 ? "+" : "";
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap md:px-2.5 md:py-1 md:text-sm ${tone}`}
     >
       <Icon className="size-3 md:size-4" />
-      {c.difference === 0
+      {c.change === 0
         ? "No change"
-        : `${sign}${c.difference.toLocaleString()} (${c.percentage_change === null ? "new" : `${sign}${c.percentage_change}%`})`}
+        : `${sign}${c.change.toLocaleString()} (${c.percentage_change === null ? "new" : `${sign}${c.percentage_change}%`})`}
     </span>
   );
 }
@@ -194,84 +170,214 @@ function UserCell({
   );
 }
 
-// dataKey / previousKey are the field names read from charts.daily
-type Stat = {
-  name: string;
-  icon: Icon;
-  c: Change;
-  dataKey: string;
-  previousKey: string;
-};
+type Daily = CasePeriodData["daily"];
+type SeriesKey = "cases" | "unique_targets" | "unique_moderators";
 
-function StatCards({
-  stats,
-  daily,
+function Blend({ text }: { text: string }) {
+  return (
+    <span key={text} className="value-blend inline-block tabular-nums">
+      {text}
+    </span>
+  );
+}
+
+function Graph({
+  data,
+  dataKey,
+  onHover,
+  className,
+  axis = false,
 }: {
-  stats: Stat[];
-  daily: CasePeriodData["charts"]["daily"];
+  data: Daily;
+  dataKey: SeriesKey;
+  onHover: (index: number | null) => void;
+  className: string;
+  axis?: boolean;
 }) {
+  const id = useId().replaceAll(":", "");
+  const scrub = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const ratio = (e.clientX - box.left) / box.width;
+    const index = Math.round(ratio * (data.length - 1));
+    onHover(Math.max(0, Math.min(data.length - 1, index)));
+  };
+
+  return (
+    <div
+      className="touch-pan-y"
+      onPointerDown={scrub}
+      onPointerMove={scrub}
+      onPointerLeave={() => onHover(null)}
+      onPointerCancel={() => onHover(null)}
+    >
+      <ChartContainer
+        config={config}
+        className={`aspect-auto w-full ${className}`}
+      >
+        <AreaChart
+          data={data}
+          margin={{ top: 6, right: 0, bottom: 2, left: 0 }}
+        >
+          <defs>
+            <linearGradient id={`fill${id}`} x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="0%"
+                stopColor="var(--color-accent)"
+                stopOpacity={0.3}
+              />
+              <stop
+                offset="100%"
+                stopColor="var(--color-accent)"
+                stopOpacity={0}
+              />
+            </linearGradient>
+            <linearGradient
+              id={`line${id}`}
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1="0"
+              x2="100%"
+              y2="0"
+            >
+              <stop
+                offset="0%"
+                stopColor="var(--color-accent)"
+                stopOpacity={0.15}
+              />
+              <stop offset="15%" stopColor="var(--color-accent)" />
+              <stop offset="85%" stopColor="var(--color-accent)" />
+              <stop
+                offset="100%"
+                stopColor="var(--color-accent)"
+                stopOpacity={0.15}
+              />
+            </linearGradient>
+          </defs>
+          {axis && (
+            <XAxis
+              dataKey="date"
+              tickFormatter={day}
+              tickLine={false}
+              axisLine={false}
+              minTickGap={28}
+              interval="preserveStartEnd"
+            />
+          )}
+          <YAxis hide domain={[0, "dataMax"]} />
+          <ChartTooltip
+            content={() => null}
+            cursor={{ stroke: "var(--color-border)" }}
+          />
+          <Area
+            dataKey={dataKey}
+            type="monotone"
+            stroke={`url(#line${id})`}
+            strokeWidth={2.5}
+            fill={`url(#fill${id})`}
+            dot={false}
+            activeDot={{
+              r: 4,
+              fill: "var(--color-accent)",
+              stroke: "var(--color-surface)",
+              strokeWidth: 2,
+            }}
+          />
+        </AreaChart>
+      </ChartContainer>
+    </div>
+  );
+}
+
+type Stat = { name: string; icon: Icon; c: Metric; dataKey: SeriesKey };
+
+function StatCard({
+  stat: s,
+  daily,
+  open,
+  onToggle,
+}: {
+  stat: Stat;
+  daily: Daily;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const point = hover === null ? undefined : daily[hover];
+
+  return (
+    <div
+      className={`relative min-w-0 overflow-hidden rounded-2xl border bg-(--color-surface) p-2 text-center md:rounded-3xl md:p-5 md:text-left ${
+        open ? "border-(--color-accent)" : "border-(--color-border)"
+      }`}
+    >
+      <div className="flex flex-col items-center gap-1 text-[11px] leading-tight md:flex-row md:flex-wrap md:gap-2 md:text-base">
+        <s.icon className="size-4 shrink-0 md:size-5" />
+        {s.name}
+        <div className="ml-auto hidden md:block">
+          <Delta c={s.c} />
+        </div>
+      </div>
+      <p className="mt-1 text-lg font-bold md:mt-3 md:text-4xl">
+        <Blend text={(point ? point[s.dataKey] : s.c.value).toLocaleString()} />
+      </p>
+      <p className={`hidden text-sm md:block ${muted}`}>
+        <Blend text={point ? day(point.date) : "Whole period"} />
+      </p>
+      <Graph
+        data={daily}
+        dataKey={s.dataKey}
+        onHover={setHover}
+        className="mt-2 h-8 md:h-20"
+      />
+      <button
+        type="button"
+        aria-label={`Show details for ${s.name}`}
+        aria-expanded={open}
+        onClick={onToggle}
+        className="absolute inset-0 rounded-2xl md:hidden"
+      />
+    </div>
+  );
+}
+
+function Detail({ stat: s, daily }: { stat: Stat; daily: Daily }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const point = hover === null ? undefined : daily[hover];
+
+  return (
+    <div className="min-h-0 overflow-y-auto px-4 pb-6 text-center">
+      <p className="text-3xl font-semibold">
+        <Blend text={(point ? point[s.dataKey] : s.c.value).toLocaleString()} />
+      </p>
+      <p className={`mb-2 text-xs ${muted}`}>
+        <Blend text={point ? day(point.date) : "Whole period"} />
+      </p>
+      <Delta c={s.c} />
+      <Graph
+        data={daily}
+        dataKey={s.dataKey}
+        onHover={setHover}
+        className="mt-3 h-32"
+      />
+    </div>
+  );
+}
+
+function StatCards({ stats, daily }: { stats: Stat[]; daily: Daily }) {
   const [open, setOpen] = useState<string | null>(null);
   const selected = stats.find((s) => s.name === open);
-
-  const graph = (s: Stat, height: string) =>
-    daily.some((d) => s.dataKey in d) ? (
-      <ChartContainer config={config} className={`mt-2 w-full ${height}`}>
-        <LineChart data={daily} margin={{ top: 4, bottom: 4 }}>
-          <Line
-            dataKey={s.previousKey}
-            type="monotone"
-            stroke="var(--color-previous)"
-            strokeDasharray="4 4"
-            strokeOpacity={0.6}
-            dot={false}
-          />
-          <Line
-            dataKey={s.dataKey}
-            type="monotone"
-            stroke="var(--color-current)"
-            strokeWidth={2}
-            dot={false}
-          />
-        </LineChart>
-      </ChartContainer>
-    ) : (
-      <p className={`mt-2 text-[11px] ${muted}`}>No daily data</p>
-    );
 
   return (
     <div>
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         {stats.map((s) => (
-          <div
+          <StatCard
             key={s.name}
-            className={`relative min-w-0 rounded-2xl border bg-(--color-surface) p-2 text-center md:rounded-3xl md:p-5 md:text-left ${
-              open === s.name
-                ? "border-(--color-accent)"
-                : "border-(--color-border)"
-            }`}
-          >
-            <div className="flex flex-col items-center gap-1 text-[11px] leading-tight md:flex-row md:flex-wrap md:gap-2 md:text-base">
-              <s.icon className="size-4 shrink-0 md:size-5" />
-              {s.name}
-              <div className="ml-auto hidden md:block">
-                <Delta c={s.c} />
-              </div>
-            </div>
-            <p className="my-1 text-lg font-bold md:my-3 md:text-4xl">
-              {s.c.current.toLocaleString()}
-            </p>
-            <p className={`hidden text-sm md:block ${muted}`}>
-              Last period: {s.c.previous.toLocaleString()}
-            </p>
-            {graph(s, "h-8 md:h-14")}
-            <button
-              type="button"
-              aria-label={`Show details for ${s.name}`}
-              aria-expanded={open === s.name}
-              onClick={() => setOpen(open === s.name ? null : s.name)}
-              className="absolute inset-0 rounded-2xl md:hidden"
-            />
-          </div>
+            stat={s}
+            daily={daily}
+            open={open === s.name}
+            onToggle={() => setOpen(open === s.name ? null : s.name)}
+          />
         ))}
       </div>
 
@@ -288,16 +394,7 @@ function StatCards({
               <SheetHeader>
                 <SheetTitle>{selected.name}</SheetTitle>
               </SheetHeader>
-              <div className="min-h-0 overflow-y-auto px-4 pb-6 text-center">
-                <p className="mb-2 text-3xl font-semibold tabular-nums">
-                  {selected.c.current.toLocaleString()}
-                </p>
-                <Delta c={selected.c} />
-                <p className={`mt-2 text-xs ${muted}`}>
-                  Last period: {selected.c.previous.toLocaleString()}
-                </p>
-                {graph(selected, "h-32")}
-              </div>
+              <Detail key={selected.name} stat={selected} daily={daily} />
             </>
           )}
         </SheetContent>
@@ -306,33 +403,42 @@ function StatCards({
   );
 }
 
-type TypeRow = Change & { type: string };
+function DailyCases({ daily, total }: { daily: Daily; total: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const point = hover === null ? undefined : daily[hover];
 
-function ActionsByType({ types }: { types: TypeRow[] }) {
-  const [tab, setTab] = useState<"current" | "previous">("current");
-  // Colours are assigned before filtering so they stay the same across tabs
+  return (
+    <section className={`${panel} min-w-0`}>
+      <h2 className={heading}>Cases per day</h2>
+      <p className="text-2xl font-bold md:text-4xl">
+        <Blend text={(point?.cases ?? total).toLocaleString()} />
+      </p>
+      <p className={`text-xs md:text-sm ${muted}`}>
+        <Blend text={point ? day(point.date) : "Whole period"} />
+      </p>
+      <Graph
+        data={daily}
+        dataKey="cases"
+        onHover={setHover}
+        className="mt-3 h-52 text-[10px] md:h-72 md:text-xs"
+        axis
+      />
+    </section>
+  );
+}
+
+function ActionsByType({ types }: { types: CaseTypeRow[] }) {
   const rows = types.map((t, i) => ({
     ...t,
     name: label(t.type),
     color: PIE_COLORS[i % PIE_COLORS.length],
   }));
-  const total = rows.reduce((sum, r) => sum + r[tab], 0);
 
   return (
     <section className={`${panel} min-w-0`}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className={heading}>Actions by type</h2>
-        <Toggle
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "current", text: "Current" },
-            { value: "previous", text: "Previous" },
-          ]}
-        />
-      </div>
+      <h2 className={`mb-2 ${heading}`}>Actions by type</h2>
 
-      {total === 0 ? (
+      {rows.length === 0 ? (
         <p className={`text-xs md:text-base ${muted}`}>
           No actions in this period.
         </p>
@@ -346,17 +452,15 @@ function ActionsByType({ types }: { types: TypeRow[] }) {
               content={<ChartTooltipContent hideLabel nameKey="name" />}
             />
             <Pie
-              data={rows.filter((r) => r[tab] > 0)}
-              dataKey={tab}
+              data={rows}
+              dataKey="cases"
               nameKey="name"
               stroke="var(--color-surface)"
               strokeWidth={2}
             >
-              {rows
-                .filter((r) => r[tab] > 0)
-                .map((r) => (
-                  <Cell key={r.type} fill={r.color} />
-                ))}
+              {rows.map((r) => (
+                <Cell key={r.type} fill={r.color} />
+              ))}
             </Pie>
           </PieChart>
         </ChartContainer>
@@ -371,12 +475,10 @@ function ActionsByType({ types }: { types: TypeRow[] }) {
             />
             <span className="min-w-0 flex-1 truncate">{r.name}</span>
             <span className="tabular-nums">
-              {r[tab].toLocaleString()}
-              <span className={`ml-1 ${muted}`}>
-                ({total ? ((r[tab] / total) * 100).toFixed(1) : 0}%)
-              </span>
+              {r.cases.toLocaleString()}
+              <span className={`ml-1 ${muted}`}>({r.percentage}%)</span>
             </span>
-            {tab === "current" && <Delta c={r} />}
+            <Delta c={r} />
           </li>
         ))}
       </ul>
@@ -397,7 +499,7 @@ export default function CaseOverview() {
       <div>
         <h1 className="text-lg font-bold md:text-4xl">Case Overview</h1>
         <p className={`text-xs md:text-base ${muted}`}>
-          The last {days} days compared to the previous {days} days.
+          Activity in the last {days} days.
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -448,30 +550,27 @@ export default function CaseOverview() {
     );
   }
 
-  const { comparison: cmp, charts, insights, current } = view;
+  const { summary, daily, moderators, top_targets, insights } = view;
   const users: Record<string, DiscordUserRef> = data?.users ?? {};
-  const total = cmp.total_cases;
+  const total = summary.total_cases;
   const stats: Stat[] = [
     {
       name: "Total Cases",
       icon: GavelIcon,
-      c: cmp.total_cases,
-      dataKey: "current",
-      previousKey: "previous",
+      c: summary.total_cases,
+      dataKey: "cases",
     },
     {
       name: "Users Actioned",
       icon: UsersIcon,
-      c: cmp.unique_targets,
+      c: summary.unique_targets,
       dataKey: "unique_targets",
-      previousKey: "previous_unique_targets",
     },
     {
       name: "Active Staffs",
       icon: ShieldCheckIcon,
-      c: cmp.unique_moderators,
+      c: summary.unique_moderators,
       dataKey: "unique_moderators",
-      previousKey: "previous_unique_moderators",
     },
   ];
   const trendMessages: Record<TrendDirection, string> = {
@@ -506,82 +605,24 @@ export default function CaseOverview() {
       {header}
 
       <p className="text-xs md:text-xl">
-        {total.difference === 0
+        {total.change === 0
           ? "Case volume is the same as last period."
-          : `There were ${Math.abs(total.difference).toLocaleString()} ${total.difference > 0 ? "more" : "fewer"} cases than last period.`}{" "}
+          : `There were ${Math.abs(total.change).toLocaleString()} ${total.change > 0 ? "more" : "fewer"} cases than last period.`}{" "}
         <span className={muted}>{trendText}</span>
       </p>
 
-      <StatCards stats={stats} daily={charts.daily} />
+      <StatCards stats={stats} daily={daily} />
 
-      <section className={`${panel} min-w-0`}>
-        <h2 className={`mb-3 ${heading}`}>Cases per day</h2>
-        <ChartContainer
-          config={config}
-          className="h-52 w-full text-[10px] md:h-72 md:text-xs"
-        >
-          <LineChart data={charts.daily} margin={{ right: 8 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={day}
-              tickLine={false}
-              axisLine={false}
-              minTickGap={28}
-            />
-            <YAxis
-              width="auto"
-              allowDecimals={false}
-              tickLine={false}
-              axisLine={false}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent
-                  labelFormatter={(_, p) => {
-                    const d = p?.[0]?.payload;
-                    return d ? `${day(d.date)} vs ${day(d.previous_date)}` : "";
-                  }}
-                />
-              }
-            />
-            <ChartLegend
-              content={
-                <ChartLegendContent className="gap-3 whitespace-nowrap" />
-              }
-            />
-            <Line
-              dataKey="previous"
-              type="monotone"
-              stroke="var(--color-previous)"
-              strokeDasharray="5 5"
-              dot={false}
-            />
-            <Line
-              dataKey="current"
-              type="monotone"
-              stroke="var(--color-current)"
-              strokeWidth={2}
-              dot={days === 7}
-            />
-            <Line
-              dataKey="rolling_7d_avg"
-              type="monotone"
-              stroke="var(--color-rolling_7d_avg)"
-              dot={false}
-            />
-          </LineChart>
-        </ChartContainer>
-      </section>
+      <DailyCases key={period} daily={daily} total={total.value} />
 
       <div className="grid items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <ActionsByType types={cmp.by_type} />
+        <ActionsByType types={view.by_type} />
 
         <div className="min-w-0 space-y-3 md:space-y-4">
           <section className="min-w-0">
             <h2 className={heading}>Moderator activity</h2>
             <p className={`${muted} mb-2 text-xs md:mb-3 md:text-sm`}>
-              Cases handled compared to the previous period.
+              Cases handled, with change from last period.
             </p>
             <div className="max-h-72 overflow-auto rounded-xl border border-(--color-border) bg-(--color-surface)">
               <table className="w-full text-left text-xs md:text-sm">
@@ -589,11 +630,11 @@ export default function CaseOverview() {
                   <tr className={`${muted} h-9 md:h-11`}>
                     <th className="px-3 font-medium">Moderator</th>
                     <th className="px-3 font-medium">Cases</th>
-                    <th className="px-3 font-medium">Previous</th>
+                    <th className="px-3 font-medium">Change</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {charts.moderators.map((m, index) => (
+                  {moderators.map((m, index) => (
                     <tr
                       key={m.moderator_id}
                       className="border-t border-(--color-border)"
@@ -604,16 +645,16 @@ export default function CaseOverview() {
                         rank={index + 1}
                       />
                       <td className="px-3 tabular-nums">
-                        {m.current.toLocaleString()}
+                        {m.cases.toLocaleString()}
                       </td>
-                      <td className="px-3 tabular-nums">
-                        {m.previous.toLocaleString()}
+                      <td className="px-3">
+                        <Delta c={m} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {charts.moderators.length === 0 && (
+              {moderators.length === 0 && (
                 <p
                   className={`${muted} border-t border-(--color-border) p-3 text-xs`}
                 >
@@ -637,7 +678,7 @@ export default function CaseOverview() {
                   </tr>
                 </thead>
                 <tbody>
-                  {current.top_targets.map((t, index) => (
+                  {top_targets.map((t, index) => (
                     <tr key={t.id} className="border-t border-(--color-border)">
                       <UserCell id={t.id} user={users[t.id]} rank={index + 1} />
                       <td className="px-3 tabular-nums">
@@ -647,7 +688,7 @@ export default function CaseOverview() {
                   ))}
                 </tbody>
               </table>
-              {current.top_targets.length === 0 && (
+              {top_targets.length === 0 && (
                 <p
                   className={`${muted} border-t border-(--color-border) p-3 text-xs`}
                 >

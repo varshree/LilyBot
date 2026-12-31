@@ -20,6 +20,17 @@
   --color-accent-light: #f8f0d9;
   --color-border: #e8d5a9;
 
+  --color-positive: light-dark(#4d6b14, #a9c25a);
+  --color-negative: light-dark(#a8381c, #ee8a68);
+  --series-1: #d69b24;
+  --series-2: light-dark(#7a540a, #f3d58f);
+  --series-3: light-dark(#b5562f, #d9825a);
+  --series-4: light-dark(#7d7a3a, #b0ad62);
+  --series-5: light-dark(#e8c273, #96690f);
+  --series-6: light-dark(#49391d, #f4efe4);
+  --series-7: light-dark(#a39478, #8a7d64);
+  --series-8: light-dark(#d9a58c, #8c4b32);
+
   --btn-primary-bg: #d69b24;
   --btn-primary-bg-hover: #bf861b;
   --btn-primary-text: #ffffff;
@@ -211,5 +222,22 @@ body.dashboard .font-heading {
   }
   html {
     @apply font-sans;
+  }
+}
+
+@keyframes value-blend {
+  from {
+    opacity: 0.25;
+    filter: blur(4px);
+  }
+}
+
+.value-blend {
+  animation: value-blend 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .value-blend {
+    animation: none;
   }
 }
