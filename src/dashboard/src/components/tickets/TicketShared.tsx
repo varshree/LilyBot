@@ -188,10 +188,15 @@ export function ConfirmDelete({
           Members will no longer be able to open tickets from this section.
         </p>
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={onCancel}>
+          <Button
+            variant="secondary"
+            shape="rounded"
+            size="sm"
+            onClick={onCancel}
+          >
             Cancel
           </Button>
-          <Button size="sm" onClick={onConfirm}>
+          <Button size="sm" onClick={onConfirm} shape="rounded">
             Delete section
           </Button>
         </div>

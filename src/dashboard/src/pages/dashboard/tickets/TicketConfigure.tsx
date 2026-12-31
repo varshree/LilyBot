@@ -4,7 +4,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PanelDesign } from "@/components/tickets/TicketsDesign";
 import { PanelSections } from "@/components/tickets/TicketsSection";
-import { DiscordText } from "@/components/tickets/TicketShared";
+import { plainText } from "@/components/tickets/plainText";
 import { useTicketQuery } from "@/hooks/useTickets";
 import type { Panel } from "@/hooks/types";
 
@@ -13,7 +13,7 @@ export default function TicketPanelPage() {
   const panel = useTicketQuery<Panel>(guildId, `ticket/panels/${viewId}`);
 
   return (
-    <main className="mx-auto grid w-full max-w-4xl grid-cols-[minmax(0,1fr)] gap-6 p-4 md:p-6">
+    <main className="mx-auto grid w-full max-w-4xl grid-cols-[minmax(0,1fr)] gap-6 p-4 pb-28 md:p-6 md:pb-28">
       <header className="flex min-w-0 items-center gap-3">
         <Button
           variant="secondary"
@@ -27,7 +27,7 @@ export default function TicketPanelPage() {
           {panel.isLoading ? (
             <Skeleton className="h-8 w-48" />
           ) : (
-            <DiscordText text={panel.data?.title || "Ticket panel"} />
+            plainText(panel.data?.title ?? "") || "Ticket panel"
           )}
         </h1>
       </header>

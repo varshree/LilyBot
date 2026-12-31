@@ -106,6 +106,7 @@ function NewSectionForm({
       </Row>
       <Button
         className="justify-self-end"
+        shape="rounded"
         disabled={!valid || save.isPending || save.isSuccess}
         onClick={() =>
           save.mutate(
@@ -411,6 +412,7 @@ export function PanelSections({
           </div>
           <Button
             size="sm"
+            shape="rounded"
             disabled={count >= 25}
             onClick={() => setOpen({ view: "new" })}
           >

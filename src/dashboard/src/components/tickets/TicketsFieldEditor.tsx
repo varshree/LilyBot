@@ -39,6 +39,23 @@ function problem(f: Field) {
     : `"${f.label}" needs 1 ≤ min ≤ max ≤ ${count}.`;
 }
 
+const toBody = (fields: Field[]) =>
+  fields.map((f) => ({
+    label: f.label.trim(),
+    type: f.type,
+    description: f.description?.trim() || undefined,
+    length: TEXT.includes(f.type) ? (f.length ?? 100) : undefined,
+    options: LIMITS[f.type] ? clean(f.options) : [],
+    min_values:
+      f.type === "selector" || f.type === "check_box"
+        ? f.min_values
+        : undefined,
+    max_values:
+      f.type === "selector" || f.type === "check_box"
+        ? f.max_values
+        : undefined,
+  }));
+
 export function FieldsEditor({
   guildId,
   path,
@@ -57,15 +74,16 @@ export function FieldsEditor({
   const [fields, setList] = useState(() =>
     initial.map((f, key) => ({ ...f, key })),
   );
-  // The field being edited; `isNew` removes it again on Cancel.
   const [editing, setEditing] = useState<{
     draft: (typeof fields)[number];
     isNew: boolean;
   } | null>(null);
+  const [saved, setSaved] = useState(() => JSON.stringify(toBody(initial)));
+  const dirty = JSON.stringify(toBody(fields)) !== saved;
   const setFields = (next: typeof fields) => {
     setList(next);
-    onDirty(true);
-    save.reset();
+    onDirty(JSON.stringify(toBody(next)) !== saved);
+    if (!save.isPending) save.reset();
   };
   const save = useTicketSave(guildId);
   const update = (key: number, patch: Partial<Field>) =>
@@ -78,31 +96,18 @@ export function FieldsEditor({
       ? "A form can only have one file upload field."
       : null);
 
-  const submit = () =>
+  const submit = () => {
+    const body = toBody(fields);
     save.mutate(
+      { method: "PUT", path, body: { fields: body } },
       {
-        method: "PUT",
-        path,
-        body: {
-          fields: fields.map((f) => ({
-            label: f.label.trim(),
-            type: f.type,
-            description: f.description?.trim() || undefined,
-            length: TEXT.includes(f.type) ? (f.length ?? 100) : undefined,
-            options: LIMITS[f.type] ? clean(f.options) : [],
-            min_values:
-              f.type === "selector" || f.type === "check_box"
-                ? f.min_values
-                : undefined,
-            max_values:
-              f.type === "selector" || f.type === "check_box"
-                ? f.max_values
-                : undefined,
-          })),
+        onSuccess: () => {
+          setSaved(JSON.stringify(body));
+          onDirty(false);
         },
       },
-      { onSuccess: () => onDirty(false) },
     );
+  };
 
   if (editing) {
     const f = editing.draft;
@@ -233,6 +238,8 @@ export function FieldsEditor({
         </p>
         <Button
           size="sm"
+          className="size-9 px-0"
+          aria-label="Add field"
           disabled={fields.length >= 5 || !types.length}
           onClick={() =>
             setEditing({
@@ -247,7 +254,6 @@ export function FieldsEditor({
           }
         >
           <PlusIcon />
-          Add field
         </Button>
       </div>
       <ol className="divide-y divide-(--color-border)">
@@ -280,7 +286,11 @@ export function FieldsEditor({
         <Button variant="secondary" size="sm" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="sm" disabled={!!error || save.isPending} onClick={submit}>
+        <Button
+          size="sm"
+          disabled={!dirty || !!error || save.isPending}
+          onClick={submit}
+        >
           Save form
         </Button>
       </div>

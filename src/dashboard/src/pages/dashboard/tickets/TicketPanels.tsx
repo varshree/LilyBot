@@ -1,25 +1,23 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
-import {
-  PencilSimpleIcon,
-  PlusIcon,
-  QuestionIcon,
-} from "@phosphor-icons/react";
+import { Link, useNavigate, useParams } from "react-router";
+import { PlusIcon, QuestionIcon } from "@phosphor-icons/react";
 import Button from "@/components/button/Button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  card,
-  DiscordText,
   Pick,
   Row,
   SideSheet,
   Status,
 } from "@/components/tickets/TicketShared";
+import { plainText } from "@/components/tickets/plainText";
 import { useGuildChannels } from "@/hooks/useGuildChannels";
 import { useTicketQuery, useTicketSave } from "@/hooks/useTickets";
 import type { Option, Panel } from "@/hooks/types";
+
+const GRID =
+  "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,15rem)] sm:gap-4";
 
 type PanelPage = {
   items: { id: string; channel_id: string; title: string | null }[];
@@ -124,18 +122,21 @@ function PanelThumbnail({ guildId, id }: { guildId: string; id: string }) {
   const [failed, setFailed] = useState("");
 
   return (
-    <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-(--color-border) bg-(--color-accent-light) text-(--color-text-secondary)">
+    <>
       {url && failed !== url ? (
         <img
           src={url}
           alt=""
+          loading="lazy"
           onError={() => setFailed(url)}
-          className="size-full object-cover"
+          className="absolute inset-0 size-full object-cover"
         />
       ) : (
-        <QuestionIcon className="size-6" />
+        <div className="absolute inset-0 grid justify-center bg-(--color-accent-light) pt-6 text-(--color-text-secondary)">
+          <QuestionIcon className="size-10" />
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -168,18 +169,9 @@ export default function TicketPanels() {
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-9 w-32 rounded-lg" />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={GRID}>
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className={`${card} grid gap-4`}>
-              <div className="flex items-center gap-3">
-                <Skeleton className="size-14 shrink-0 rounded-xl" />
-                <div className="grid flex-1 gap-2">
-                  <Skeleton className="h-4 w-3/4" />
-                  <Skeleton className="h-3 w-1/3" />
-                </div>
-              </div>
-              <Skeleton className="h-9 w-full rounded-lg" />
-            </div>
+            <Skeleton key={i} className="aspect-square rounded-2xl" />
           ))}
         </div>
       </main>
@@ -202,32 +194,34 @@ export default function TicketPanels() {
           No panels yet. Create a panel to get started.
         </p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((p) => (
-            <li key={p.id} className={`${card} flex flex-col gap-4`}>
-              <div className="flex flex-1 items-center gap-3">
-                <PanelThumbnail guildId={guildId} id={p.id} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="line-clamp-2 break-words font-semibold">
-                    <DiscordText text={p.title || "Ticket panel"} />
-                  </h2>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {channels.data.find((c) => c.id === p.channel_id)?.name
-                      ? `#${channels.data.find((c) => c.id === p.channel_id)?.name}`
-                      : "Hidden channel"}
-                  </p>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                href={`/dashboard/guilds/${guildId}/ticket/${p.id}`}
-              >
-                <PencilSimpleIcon />
-                Edit panel
-              </Button>
-            </li>
-          ))}
+        <ul className={GRID}>
+          {items.map((p) => {
+            const title = plainText(p.title ?? "") || "Ticket panel";
+            const channel = channels.data.find((c) => c.id === p.channel_id);
+            return (
+              <li key={p.id}>
+                <Link
+                  to={`/dashboard/guilds/${guildId}/ticket/${p.id}`}
+                  aria-label={`Edit ${title}`}
+                  className="relative block aspect-square overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-surface) transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent)"
+                >
+                  <PanelThumbnail guildId={guildId} id={p.id} />
+                  <div
+                    aria-hidden
+                    className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-(--color-surface) from-35% to-transparent"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-3">
+                    <h2 className="truncate font-semibold text-(--color-text-primary)">
+                      {title}
+                    </h2>
+                    <p className="truncate text-sm text-(--color-text-secondary)">
+                      {channel?.name ? `#${channel.name}` : "Hidden channel"}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
 
