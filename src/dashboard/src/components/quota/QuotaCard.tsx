@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Menu } from "@base-ui/react/menu";
 import {
   ChatCenteredIcon,
   CheckCircleIcon,
+  DotsThreeIcon,
   GavelIcon,
   InfoIcon,
   PencilSimpleIcon,
@@ -28,7 +30,8 @@ import { useQuotaMutations } from "@/hooks/useQuotas";
 import { PERIODS, type Quota } from "@/hooks/types";
 import QuotaFormModal, { MODAL, MODAL_TITLE } from "./QuotaFormModal";
 
-const ICON_BUTTON = "size-9 min-h-9 px-0 [&_svg]:size-4";
+const MENU_ITEM =
+  "flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm outline-none select-none data-highlighted:bg-(--color-accent-light) [&>svg]:size-4";
 
 export function QuotaRoleIcon({
   url,
@@ -122,43 +125,85 @@ export default function QuotaCard({
     : "bottom";
 
   return (
-    <Card className="gap-4 p-4 shadow-none">
-      <div className="flex items-center gap-3">
-        <QuotaRoleIcon url={quota.role.icon_url} />
-        <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="truncate text-lg font-semibold">{name}</h2>
-          <QuotaBadges quota={quota} />
-        </div>
+    <Card className="gap-4 rounded-3xl p-5 shadow-none">
+      <div className="flex items-start justify-between gap-3">
+        <QuotaRoleIcon
+          url={quota.role.icon_url}
+          className="size-14 rounded-full"
+        />
+        <Menu.Root>
+          <Menu.Trigger
+            render={
+              <Button
+                variant="secondary"
+                size="sm"
+                className="size-9 px-0 [&>svg]:size-5"
+                aria-label={`More options for ${name} quota`}
+              >
+                <DotsThreeIcon weight="bold" />
+              </Button>
+            }
+          />
+          <Menu.Portal>
+            <Menu.Positioner align="end" sideOffset={6} className="z-50">
+              <Menu.Popup className="min-w-40 rounded-xl border border-(--color-border) bg-(--color-surface) p-1 text-(--color-text-primary) shadow-lg outline-none">
+                <Menu.Item
+                  className={MENU_ITEM}
+                  onClick={() => setModal("info")}
+                >
+                  <InfoIcon />
+                  Details
+                </Menu.Item>
+                <Menu.Item
+                  className={`${MENU_ITEM} text-destructive`}
+                  onClick={() => setModal("delete")}
+                >
+                  <TrashIcon />
+                  Remove
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
       </div>
-      <div className="flex justify-end gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          className={ICON_BUTTON}
-          aria-label={`Details for ${name}`}
-          onClick={() => setModal("info")}
-        >
-          <InfoIcon />
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className={ICON_BUTTON}
-          aria-label={`Edit ${name} quota`}
-          onClick={() => setModal("edit")}
-        >
-          <PencilSimpleIcon />
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className={ICON_BUTTON}
-          aria-label={`Remove ${name} quota`}
-          onClick={() => setModal("delete")}
-        >
-          <TrashIcon className="text-destructive" />
-        </Button>
+
+      <div className="min-w-0 space-y-2">
+        <h2 className="truncate text-xl font-semibold">{name}</h2>
+        <QuotaBadges quota={quota} />
       </div>
+
+      <dl className="grid grid-cols-2 divide-x divide-border py-1 text-center">
+        {[
+          {
+            label: "Messages",
+            value: quota.min_msg,
+            icon: ChatCenteredIcon,
+          },
+          { label: "Mod Stats", value: quota.min_ms, icon: GavelIcon },
+        ].map(({ label, value, icon: Icon }) => (
+          <div key={label} className="flex min-w-0 flex-col-reverse px-2">
+            <dt className="text-xs text-(--color-text-secondary)">{label}</dt>
+            <dd className="flex items-center justify-center gap-1.5 text-lg font-semibold tabular-nums">
+              <Icon
+                aria-hidden
+                weight="fill"
+                className="size-4 shrink-0 text-(--color-primary)"
+              />
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <Button
+        variant="secondary"
+        className="w-full"
+        icon={<PencilSimpleIcon />}
+        aria-label={`Edit ${name} quota`}
+        onClick={() => setModal("edit")}
+      >
+        Edit quota
+      </Button>
 
       <Sheet open={modal === "info"} onOpenChange={(o) => !o && close()}>
         <SheetContent

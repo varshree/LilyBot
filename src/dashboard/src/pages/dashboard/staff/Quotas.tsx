@@ -17,7 +17,13 @@ export default function Quotas() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Staff quotas</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold">Staff Quotas</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage staff quotas and track their assigned responsibilities.
+          </p>
+        </div>
+
         <Button size="sm" icon={<PlusIcon />} onClick={() => setCreating(true)}>
           New quota
         </Button>
@@ -26,7 +32,7 @@ export default function Quotas() {
       {isPending ? (
         <div className={GRID}>
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-64 rounded-xl" />
+            <Skeleton key={i} className="h-72 rounded-3xl" />
           ))}
         </div>
       ) : !data ? (
