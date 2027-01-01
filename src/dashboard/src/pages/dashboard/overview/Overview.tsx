@@ -113,7 +113,7 @@ function FloatingPanel({
         {badge > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-(--color-accent) px-1 text-xs font-semibold text-white"
+            className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-(--color-accent) px-1 text-xs font-semibold text-(--btn-primary-text)"
           >
             {badge > 9 ? "9+" : badge}
           </span>
@@ -254,14 +254,73 @@ export default function Overview() {
     </ul>
   );
 
+  const serverList = (
+    <>
+      {!data ? (
+        <Skeleton className="h-32" />
+      ) : data.servers.length === 0 ? (
+        <Empty
+          icon={HardDrivesIcon}
+          text="No servers yet. Servers you can manage show up here."
+        />
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 lg:flex lg:min-h-0 lg:flex-1 lg:snap-x lg:gap-4 lg:overflow-x-auto lg:overflow-y-hidden lg:pt-1 lg:pb-2">
+          {data.servers.map((server) => (
+            <li
+              key={server.id}
+              className="aspect-[4/5] min-w-0 lg:aspect-auto lg:h-full lg:w-60 lg:shrink-0 lg:snap-start"
+            >
+              <Link
+                to={`/dashboard/guilds/${server.id}`}
+                aria-label={`Manage ${server.name}`}
+                className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-bg) no-underline transition duration-200 hover:-translate-y-1 hover:border-(--color-accent) hover:shadow-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                <div className="relative min-h-0 flex-1 overflow-hidden bg-(--color-accent-light)">
+                  {server.icon_url ? (
+                    <img
+                      src={server.icon_url}
+                      alt=""
+                      className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
+                    />
+                  ) : (
+                    <span className="absolute inset-0 grid place-items-center text-3xl font-semibold text-(--color-primary) lg:text-6xl">
+                      {server.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+
+                  <span
+                    aria-hidden
+                    className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-(--color-surface) text-(--color-primary) shadow-sm transition-colors group-hover:bg-(--color-accent) group-hover:text-white lg:top-2 lg:right-2 lg:size-9"
+                  >
+                    <PlusIcon className="size-3.5 lg:size-4.5" />
+                  </span>
+                </div>
+
+                <div className="shrink-0 p-2 transition-colors group-hover:bg-(--color-accent-light) lg:p-3">
+                  <h3 className="truncate text-sm font-semibold text-(--color-text-primary) lg:text-base">
+                    {server.name}
+                  </h3>
+                  <p className="flex items-center gap-1 truncate text-xs text-(--color-text-secondary) lg:text-xs">
+                    <UsersIcon size={12} className="shrink-0" />
+                    {server.member_count?.toLocaleString()} members
+                  </p>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+
   return (
-    // 5rem = the space above the page on mobile (sidebar toggle + padding)
     <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col gap-2 p-0 lg:grid lg:h-[calc(100svh-6rem)] lg:min-h-[38rem] lg:grid-cols-[minmax(0,30fr)_minmax(0,66fr)] lg:gap-4 lg:p-2">
       <ProfileCard
         user={user}
         timezone={data?.timezone}
         prefix={data?.prefix}
         teams={data?.teams}
+        servers={error ? null : serverList}
       />
 
       <div className="flex min-w-0 shrink-0 flex-col gap-2 lg:grid lg:min-h-0 lg:shrink lg:grid-rows-[minmax(0,152fr)_minmax(0,280fr)_minmax(0,233fr)] lg:gap-4">
@@ -373,62 +432,9 @@ export default function Overview() {
           <>
             <Section
               title="Manage servers"
-              className="overflow-hidden max-lg:h-42 max-lg:shrink-0"
+              className="overflow-hidden max-lg:hidden"
             >
-              {!data ? (
-                <Skeleton className="h-32 max-lg:h-20" />
-              ) : data.servers.length === 0 ? (
-                <Empty
-                  icon={HardDrivesIcon}
-                  text="No servers yet. Servers you can manage show up here."
-                />
-              ) : (
-                <ul className="flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto overflow-y-hidden pt-1 pb-2 max-lg:gap-2 max-lg:pb-0">
-                  {data.servers.map((server) => (
-                    <li
-                      key={server.id}
-                      className="h-full w-28 shrink-0 snap-start lg:w-60"
-                    >
-                      <Link
-                        to={`/dashboard/guilds/${server.id}`}
-                        aria-label={`Manage ${server.name}`}
-                        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-bg) no-underline transition duration-200 hover:-translate-y-1 hover:border-(--color-accent) hover:shadow-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
-                      >
-                        <div className="relative min-h-0 flex-1 overflow-hidden bg-(--color-accent-light)">
-                          {server.icon_url ? (
-                            <img
-                              src={server.icon_url}
-                              alt=""
-                              className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
-                            />
-                          ) : (
-                            <span className="absolute inset-0 grid place-items-center text-3xl font-semibold text-(--color-primary) lg:text-6xl">
-                              {server.name.charAt(0).toUpperCase()}
-                            </span>
-                          )}
-
-                          <span
-                            aria-hidden
-                            className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-(--color-surface) text-(--color-primary) shadow-sm transition-colors group-hover:bg-(--color-accent) group-hover:text-white lg:top-2 lg:right-2 lg:size-9"
-                          >
-                            <PlusIcon className="size-3.5 lg:size-4.5" />
-                          </span>
-                        </div>
-
-                        <div className="shrink-0 p-2 transition-colors group-hover:bg-(--color-accent-light) max-lg:py-1 lg:p-3">
-                          <h3 className="truncate text-xs font-semibold text-(--color-text-primary) lg:text-base">
-                            {server.name}
-                          </h3>
-                          <p className="flex items-center gap-1 truncate text-[0.6875rem] text-(--color-text-secondary) lg:text-xs">
-                            <UsersIcon size={12} className="shrink-0" />
-                            {server.member_count?.toLocaleString()} members
-                          </p>
-                        </div>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {serverList}
             </Section>
 
             <div className="hidden min-h-0 gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">

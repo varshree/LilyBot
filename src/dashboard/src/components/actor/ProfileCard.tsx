@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ClockIcon,
   PencilSimpleIcon,
@@ -18,14 +18,24 @@ type Props = {
   timezone?: string | null;
   prefix?: string | null;
   teams?: Team[];
+  /** "Manage servers" tab content, shown on mobile only. */
+  servers?: ReactNode;
 };
 
 const tabs = ["Overview", "Teams"] as const;
+const mobileTabs = ["Manage servers", "Teams"] as const;
 
-export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
+export default function ProfileCard({
+  user,
+  timezone,
+  prefix,
+  teams,
+  servers,
+}: Props) {
+  const [mobileTab, setMobileTab] =
+    useState<(typeof mobileTabs)[number]>("Manage servers");
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [teamId, setTeamId] = useState<Team["id"] | null>(null);
-  const selected = teams?.find((t) => t.id === teamId);
   const name = user.global_name ?? user.username;
   const accent =
     user.accent_color != null
@@ -129,7 +139,7 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
           <div className="flex flex-wrap justify-between gap-2">{pillList}</div>
         </div>
 
-        <div className="flex w-full shrink-0 gap-3 max-lg:mt-2 max-lg:*:h-8! max-lg:*:min-h-0! max-lg:*:max-h-8! max-lg:*:py-0! max-lg:*:min-w-0! max-lg:*:gap-1.5! max-lg:*:rounded-full! max-lg:*:px-2! max-lg:*:text-xs! max-lg:*:whitespace-nowrap *:justify-center! max-lg:[&_svg]:size-3.5 lg:order-last lg:*:h-14!">
+        <div className="flex w-full shrink-0 gap-3 max-lg:mt-4 max-lg:*:h-10! max-lg:*:min-h-0! max-lg:*:max-h-10! max-lg:*:py-0! max-lg:*:min-w-0! max-lg:*:gap-1.5! max-lg:*:rounded-full! max-lg:*:px-2! max-lg:*:text-sm! max-lg:*:whitespace-nowrap *:justify-center! max-lg:[&_svg]:size-3.5 lg:order-last lg:*:h-14!">
           <Button
             onClick={() => {}}
             icon={<PencilSimpleIcon size={20} />}
@@ -152,26 +162,40 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
           </Button>
         </div>
 
+        <div className="mt-4 flex w-full shrink-0 border-b border-(--color-border) lg:hidden">
+          {mobileTabs.map((t) => (
+            <Button
+              key={t}
+              variant="secondary"
+              size="sm"
+              aria-pressed={mobileTab === t}
+              onClick={() => {
+                setMobileTab(t);
+                setTeamId(null);
+              }}
+              className={cn(
+                "-mb-px flex-1 rounded-none border-0 border-b-2 bg-transparent shadow-none not-disabled:hover:translate-y-0 not-disabled:hover:bg-transparent",
+                mobileTab === t
+                  ? "border-(--color-primary)"
+                  : "border-transparent text-(--color-text-secondary)",
+              )}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+
+        {mobileTab === "Manage servers" && (
+          <div className="mt-4 w-full min-w-0 lg:hidden">{servers}</div>
+        )}
+
         <section
           className={cn(
-            "w-full min-w-0 max-lg:mt-2 max-lg:grow max-lg:rounded-3xl max-lg:border max-lg:border-(--color-border) max-lg:bg-(--color-surface) max-lg:p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:py-3",
+            "w-full min-w-0 max-lg:mt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:py-3",
+            mobileTab !== "Teams" && "max-lg:hidden",
             tab !== "Teams" && "lg:hidden",
           )}
         >
-          <div className="mb-2 flex items-baseline justify-between gap-3 lg:hidden">
-            <h3 className="shrink-0 text-sm font-semibold text-(--color-text-primary)">
-              Teams
-            </h3>
-            {/* Name of the tapped team, on the same line to save height */}
-            <p
-              aria-live="polite"
-              className="min-w-0 truncate text-xs text-(--color-text-secondary)"
-            >
-              {selected &&
-                `${selected.server.name}, ${selected.role ?? "Staff"}`}
-            </p>
-          </div>
-
           {!teams?.length ? (
             <p className="text-center text-sm text-(--color-text-secondary)">
               {teams
@@ -179,8 +203,8 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                 : "Not loaded yet."}
             </p>
           ) : (
-            <ul className="flex gap-2 overflow-x-auto overflow-y-hidden lg:grid lg:grid-cols-2 lg:overflow-visible lg:pb-0">
-              {teams.map(({ id, server, role, icon_url }) => (
+            <ul className="grid grid-cols-3 justify-items-center gap-y-5 lg:justify-items-stretch lg:gap-2 lg:grid-cols-2 lg:overflow-visible lg:pb-0">
+              {teams.map(({ id, server, role, icon_url }, index) => (
                 <li
                   key={id}
                   className="group relative min-w-0 shrink-0 max-lg:p-0.5 lg:w-auto lg:overflow-hidden lg:rounded-2xl lg:border lg:border-(--color-border) lg:bg-(--color-surface) lg:text-left lg:transition-colors lg:hover:border-(--color-primary)/40"
@@ -202,7 +226,6 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                   )}
 
                   <div className="min-w-0 lg:mt-0 lg:flex lg:items-center lg:gap-2.5 lg:p-3">
-                    {/* Role icon: a badge on the circle on mobile */}
                     <div className="absolute right-0 bottom-0 grid size-7 place-items-center overflow-hidden rounded-full border border-(--color-border) bg-(--color-surface) lg:static lg:size-9 lg:shrink-0 lg:rounded-xl lg:border-0 lg:bg-(--color-accent-light)">
                       {icon_url ? (
                         <img
@@ -229,10 +252,32 @@ export default function ProfileCard({ user, timezone, prefix, teams }: Props) {
                     </div>
                   </div>
 
+                  {teamId === id && (
+                    <div
+                      role="tooltip"
+                      className={cn(
+                        "pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-44 rounded-xl border border-(--color-border) bg-(--color-surface) px-3 py-2 text-left shadow-lg lg:hidden",
+                        index % 3 === 0
+                          ? "left-0"
+                          : index % 3 === 2
+                            ? "right-0"
+                            : "left-1/2 -translate-x-1/2",
+                      )}
+                    >
+                      <p className="text-sm font-semibold text-(--color-text-primary)">
+                        {role ?? "Staff"}
+                      </p>
+                      <p className="truncate text-xs text-(--color-text-secondary)">
+                        {server.name}
+                      </p>
+                    </div>
+                  )}
+
                   <button
                     type="button"
-                    aria-label={`${server.name}, ${role ?? "Staff"}`}
+                    aria-label={`${role ?? "Staff"}, ${server.name}`}
                     aria-pressed={teamId === id}
+                    onBlur={() => setTeamId(null)}
                     onClick={() => setTeamId(teamId === id ? null : id)}
                     className="absolute inset-0 rounded-full aria-pressed:bg-(--color-primary)/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-primary) lg:hidden"
                   />
