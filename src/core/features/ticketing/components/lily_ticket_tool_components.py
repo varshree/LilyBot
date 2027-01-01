@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence, cast, Any, TYPE_CHECKING, Callable
 import re
 import logging
+from dataclasses import asdict
 
 import discord
 from discord.ext import commands
@@ -30,7 +31,14 @@ from src.core.database.integrations.models import (
     TICKET_NAME_VALIDATOR,
     FIELD_TYPES,
     TEXT_FIELD_TYPES,
-    DEFAULT_FIELDS
+    DEFAULT_FIELDS,
+    FieldData,
+    MemberValue,
+    RobloxUserValue,
+    UnresolvedUserValue,
+    GuildInviteValue,
+    UnresolvedInviteValue,
+    TicketSection, TicketViewSummary
 )
 
 from src.core.utils.embeds.sLilyEmbed import (
@@ -50,7 +58,6 @@ from src.core.database.integrations.models import (
 )
 
 from src.core.utils.lily_utility import fetch_roblox_user
-from src.core.database.integrations.models import TicketSection, TicketViewSummary
 
 from src.core.database.integrations.bot_globals import LilyError
 
@@ -59,7 +66,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("lily")
 
-bot = None
+PLACEHOLDER_ICON = "https://img.icons8.com/?size=100&id=2mIgusGquJFz&format=png&color=000000"
 
 
 async def resolve_ticket_roles(bot_db: BotGlobalsDatabaseAccess, guild_id: int, submission_json: dict) -> tuple[set[int], set[int]]:
@@ -271,9 +278,7 @@ def build_ticket_summary(submission_json: dict) -> discord.Embed:
 
     roles = submission_json.get("ping_roles", [])
     ticket_mentions: str = " ".join(f"<@&{role_id}>" for role_id in roles) if roles else "No Mentions!"
-
     description_parts: list[str] = [f"**Type:** {ticket_name}"]
-
     opener_details: dict = submission_json.get("opener", {}) or {}
 
     if opener_details:
@@ -289,8 +294,9 @@ def build_ticket_summary(submission_json: dict) -> discord.Embed:
     field_data = submission_json.get("field_data", []) or []
 
     for data in field_data:
-        field = data.get("field", {}) or {}
-        value = data.get("value")
+        entry = FieldData.from_dict(data)
+        field = entry.field
+        value = entry.value
 
         field_type = field.get("type")
         label = field.get("label", "label")
@@ -299,18 +305,18 @@ def build_ticket_summary(submission_json: dict) -> discord.Embed:
             description_parts.append(f"### {label}\n{value}")
 
         elif field_type == "member":
-            if isinstance(value, dict) and value.get("flag") == 0:
+            if isinstance(value, MemberValue):
                 description_parts.append(
-                    f"### {label} | {value['member_id']}\n"
-                    f"- **ID**: {value['member_id']}\n"
-                    f"- **Created on**: {value['created_on']}\n"
-                    f"- **Joined on**: {value['joined_on']}"
+                    f"### {label} | {value.member_id}\n"
+                    f"- **ID**: {value.member_id}\n"
+                    f"- **Created on**: {value.created_on}\n"
+                    f"- **Joined on**: {value.joined_on}"
                 )
             else:
-                username = value["username"] if isinstance(value, dict) else value
+                username = value.username if isinstance(value, UnresolvedUserValue) else value
                 description_parts.append(f"### {label}\n{username}")
 
-        elif field_type == "role_select":
+        elif field_type == "role_select" and isinstance(value, list):
             description_parts.append(f"### {label}\n{' , '.join(value)}")
 
         elif field_type in ("selector", "radio_option", "check_box"):
@@ -703,10 +709,11 @@ class TicketComponentEmbed(discord.ui.LayoutView):
         field_data = self.submission_json["field_data"]
         
         for data in field_data:
-            field = data.get("field")
-            value = data.get("value")
+            entry = FieldData.from_dict(data)
+            field = entry.field
+            value = entry.value
 
-            field_type: str = field.get("type")
+            field_type: str = field.get("type", "")
             label: str = field.get("label", "label")
 
             if field_type in ("short", "long"):
@@ -718,24 +725,29 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                 )
 
             elif field_type == "member":
-                if value["flag"] == 0:
-                    self.misc["reported_member"] = {
-                        "id": value["member_id"],
-                        "avatar": value["avatar"],
-                        "username": value["username"]
-                    }
+                if isinstance(value, MemberValue):
+                    self.misc["reported_member"] = value
                     ticket_details.append(
                         discord.ui.Section(
-                            discord.ui.TextDisplay(content=f"### <@{value["member_id"]}>"),
-                            discord.ui.TextDisplay(content=f"> {emoji['pencil']} **User ID**: `{value["member_id"]}`\n"),
+                            discord.ui.TextDisplay(
+                                content=f"### {emoji['user']} Member Information · <@{value.member_id}>"
+                            ),
                             discord.ui.TextDisplay(
                                 content=(
-                                    "### MEMBER SINCE\n"
-                                    f"{emoji['calender']} {value["created_on"]} {emoji['calender']} {value["joined_on"]}"
+                                    f"{emoji['pencil']} **User ID**\n"
+                                    f"`{value.member_id}`"
+                                )
+                            ),
+                            discord.ui.TextDisplay(
+                                content=(
+                                    f"{emoji['calender']} **Account Created**\n"
+                                    f"{value.created_on}\n\n"
+                                    f"{emoji['member']} **Joined Server**\n"
+                                    f"{value.joined_on}"
                                 )
                             ),
                             accessory=discord.ui.Thumbnail(
-                                media=value["avatar"],
+                                media=value.avatar,
                             ),
                         )
                     )
@@ -746,10 +758,10 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                                 self.action_select
                             )
                         )
-                else:
+                elif isinstance(value, UnresolvedUserValue):
                     ticket_details.append(
                     discord.ui.TextDisplay(
-                        f"### {label}\n> {value["username"]}"
+                        f"### {label}\n> {value.username}"
                     )
                 )
 
@@ -758,19 +770,26 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                 )
 
             elif field_type == "roblox_user":
-                if value["flag"] == 0:
+                if isinstance(value, RobloxUserValue):
                     ticket_details.append(
                         discord.ui.Section(
-                            discord.ui.TextDisplay(content=f"### Roblox User [@{value["username"]}]({value["profile_url"]})"),
-                            discord.ui.TextDisplay(content=f"> {emoji['pencil']} **Display Name**: `{value["display_name"]}`\n"),
+                            discord.ui.TextDisplay(
+                                content=f"### {emoji['roblox']} Roblox User · [@{value.username}]({value.profile_url})"
+                            ),
                             discord.ui.TextDisplay(
                                 content=(
-                                    "### MEMBER SINCE\n"
-                                    f"{emoji['calender']} {value["created_at"]}"
+                                    f"{emoji['user']} **Display Name**\n"
+                                    f"`{value.display_name}`"
+                                )
+                            ),
+                            discord.ui.TextDisplay(
+                                content=(
+                                    f"{emoji['calender']} **Account Created**\n"
+                                    f"{value.created_at}"
                                 )
                             ),
                             accessory=discord.ui.Thumbnail(
-                                media=value["avatar_url"],
+                                media=value.avatar_url or PLACEHOLDER_ICON,
                             ),
                         )
                     )
@@ -780,18 +799,18 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                             discord.ui.Button(
                                 style=discord.ButtonStyle.link,
                                 label="Roblox Profile",
-                                url=value["profile_url"]
+                                url=value.profile_url
                             )
                         )
                     )
-                else:
+                elif isinstance(value, UnresolvedUserValue):
                     ticket_details.append(
                         discord.ui.TextDisplay(
-                            f"### {label}\n> {value["username"]}"
+                            f"### {label}\n> {value.username}"
                         )
                     )
 
-            elif field_type in ("file_upload",):
+            elif field_type == "file_upload" and isinstance(value, list):
 
                 self.misc["proofs"] = value
                 
@@ -810,7 +829,7 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                     discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small)
                 )
 
-            elif field_type in ("role_select",):
+            elif field_type == "role_select" and isinstance(value, list):
                 ticket_details.append(
                     discord.ui.TextDisplay(
                         f"### {label}\n> {' , '.join(value)}"
@@ -818,15 +837,15 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                 )
 
             elif field_type in ("guild_invite",):
-                if value["flag"] == 0:
-                    guild_icon = value.get("icon") or "https://img.icons8.com/?size=100&id=2mIgusGquJFz&format=png&color=000000"
+                if isinstance(value, GuildInviteValue):
+                    guild_icon = value.icon or PLACEHOLDER_ICON
                     ticket_details.append(
                         discord.ui.Section(
-                            discord.ui.TextDisplay(content=f"### Guild [@{value.get('name', 'Unknown server')}]({value["invite_url"]})"),
+                            discord.ui.TextDisplay(content=f"### Guild [@{value.name}]({value.invite_url})"),
                             discord.ui.TextDisplay(
                                 content=(
-                                    f"- **Member Count: **: {value['member_count']}\n"
-                                    f"- **Guild Owner: **: <@{value['owner_id'] if value['owner_id'] != 0 else 'Not cached'}>"
+                                    f"- **Member Count: **: {value.member_count}\n"
+                                    f"- **Guild Owner: **: <@{value.owner_id if value.owner_id != 0 else 'Not cached'}>"
                                 ) 
                             ),
                             accessory=discord.ui.Thumbnail(media=guild_icon)
@@ -838,14 +857,14 @@ class TicketComponentEmbed(discord.ui.LayoutView):
                             discord.ui.Button(
                                 label="Invite URL",
                                 style=discord.ButtonStyle.link,
-                                url=value["invite_url"]
+                                url=value.invite_url
                             )
                         )
                     )
 
-                else:
+                elif isinstance(value, UnresolvedInviteValue):
                     ticket_details.append(
-                        discord.ui.TextDisplay(content=value["invite_url"])
+                        discord.ui.TextDisplay(content=value.invite_url)
                     )
 
             elif field_type in ("selector", "radio_option", "check_box"):
@@ -880,7 +899,7 @@ class TicketComponentEmbed(discord.ui.LayoutView):
             elif choice in self.ACTION_MODALS:
                 await interaction.response.send_modal(
                     self.ACTION_MODALS[choice](
-                        member_id=self.misc["reported_member"]["id"],
+                        member_id=self.misc["reported_member"].member_id,
                         proofs=self.misc.get("proofs", []),
                     )
                 )
@@ -938,7 +957,7 @@ class TicketComponentEmbed(discord.ui.LayoutView):
 
         return True
         
-    async def case_list_handler(self, interaction: discord.Interaction, member_data: dict) -> None:
+    async def case_list_handler(self, interaction: discord.Interaction, member_data: MemberValue) -> None:
 
         assert isinstance(interaction.guild, discord.Guild)
 
@@ -948,11 +967,11 @@ class TicketComponentEmbed(discord.ui.LayoutView):
         _guild_id = interaction.guild.id
 
         try:
-            result = await bot_db.fetch_mod_logs(_guild_id, member_data["id"])
+            result = await bot_db.fetch_mod_logs(_guild_id, member_data.member_id)
         except Exception:
             logger.exception(
                 "TicketComponentEmbed.case_list_handler: fetch_mod_logs failed for user %s in guild %s",
-                member_data["id"], _guild_id
+                member_data.member_id, _guild_id
             )
             await interaction.response.send_message(embed=simple_embed("Failed to fetch mod logs due to a database error!", 'cross'), ephemeral=True)
             return
@@ -961,14 +980,14 @@ class TicketComponentEmbed(discord.ui.LayoutView):
             await interaction.response.send_message(embed=simple_embed("No cases found.", 'cross'), ephemeral=True)
             return  
 
-        mod_types = await bot_db.fetch_mod_types(interaction.guild.id, member_data["id"])
+        mod_types = await bot_db.fetch_mod_types(interaction.guild.id, member_data.member_id)
 
         view = CaseListView(
-            (member_data["username"], member_data["avatar"]), 
+            (member_data.username or str(member_data.member_id), member_data.avatar), 
             result, 
             bot_db, 
             guild_id=interaction.guild.id, 
-            target_user_id=member_data["id"], 
+            target_user_id=member_data.member_id, 
             interactor=interaction.user.id,
             case_types=mod_types
         )
@@ -981,7 +1000,7 @@ class TicketComponentEmbed(discord.ui.LayoutView):
         except discord.HTTPException:
             logger.exception(
                 "TicketComponentEmbed.case_list_handler: failed to send case list for user %s",
-                member_data["id"]
+                member_data.member_id
             )
 
 class TicketModal(discord.ui.Modal):
@@ -1475,7 +1494,7 @@ class TicketModal(discord.ui.Modal):
             )
             return
 
-        field_data: List[Dict] = []
+        field_data: List[FieldData] = []
 
         bot: commands.Bot = cast(commands.Bot, interaction.client)
 
@@ -1500,10 +1519,10 @@ class TicketModal(discord.ui.Modal):
 
             if field_type == "file_upload":
                 assert isinstance(item.component, discord.ui.FileUpload)
-                field_data.append({
-                    "field": field,
-                    "value": [attachment.url for attachment in item.component.values]
-                })
+                field_data.append(FieldData(
+                    field=field,
+                    value=[attachment.url for attachment in item.component.values]
+                ))
             
             elif field_type == "member":
                 assert isinstance(item.component, discord.ui.TextInput)
@@ -1515,30 +1534,28 @@ class TicketModal(discord.ui.Modal):
                         user
                     )
 
-                    field_data.append({
-                        "field": field,
-                        "value": {
-                            "flag": 0,
-                            "username": member.global_name,
-                            "member_id": member.id,
-                            "avatar": member.display_avatar.url,
-                            "created_on": f"<t:{int(member.created_at.timestamp())}:R>",
-                            "joined_on": f"<t:{int(member.joined_at.timestamp())}:R>" if member.joined_at else "<t:0:R>",
-                        }
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=MemberValue(
+                            username=member.global_name,
+                            member_id=member.id,
+                            avatar=member.display_avatar.url,
+                            created_on=f"<t:{int(member.created_at.timestamp())}:R>",
+                            joined_on=f"<t:{int(member.joined_at.timestamp())}:R>" if member.joined_at else "<t:0:R>"
+                        )
+                    ))
                 except Exception:
                     logger.warning(
                         "TicketModal.on_submit: could not resolve member field value %r, falling back to raw text",
                         item.component.value,
                         exc_info=True
                     )
-                    field_data.append({
-                        "field": field,
-                        "value": {
-                            "flag": 1,
-                            "username": item.component.value
-                        }
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=UnresolvedUserValue(
+                            username=item.component.value
+                        )
+                    ))
 
                 ...
 
@@ -1551,39 +1568,36 @@ class TicketModal(discord.ui.Modal):
                     guild = invite.guild
 
                     if guild is None or isinstance(guild, discord.Object):
-                        field_data.append({
-                            "field": field,
-                            "value": {
-                                "flag": 1,
-                                "invite_url": item.component.value
-                            }
-                        })
+                        field_data.append(FieldData(
+                            field=field,
+                            value=UnresolvedInviteValue(
+                                invite_url=item.component.value
+                            )
+                        ))
 
                     else:
-                        field_data.append({
-                            "field": field,
-                            "value": {
-                                "flag": 0,
-                                "name": guild.name,
-                                "icon": guild.icon.url if guild.icon else None,
-                                "member_count": invite.approximate_member_count,
-                                "owner_id": guild.owner_id if isinstance(guild, discord.Guild) else 0,
-                                "invite_url": f"https://discord.com/invite/{invite.code}",
-                            }
-                        })
+                        field_data.append(FieldData(
+                            field=field,
+                            value=GuildInviteValue(
+                                name=guild.name,
+                                icon=guild.icon.url if guild.icon else None,
+                                member_count=invite.approximate_member_count,
+                                owner_id=guild.owner_id if isinstance(guild, discord.Guild) else 0,
+                                invite_url=f"https://discord.com/invite/{invite.code}"
+                            )
+                        ))
                 except Exception:
                     logger.warning(
                         "TicketModal.on_submit: could not resolve guild invite field value %r, falling back to raw text",
                         item.component.value,
                         exc_info=True
                     )
-                    field_data.append({
-                        "field": field,
-                        "value": {
-                            "flag": 0,
-                            "invite_url": item.component.value
-                        }
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=UnresolvedInviteValue(
+                            invite_url=item.component.value
+                        )
+                    ))
 
             elif field_type == "roblox_user":
                 assert isinstance(item.component, discord.ui.TextInput)
@@ -1591,70 +1605,67 @@ class TicketModal(discord.ui.Modal):
 
                 roblox_user = await fetch_roblox_user(username=item.component.value)
                 if roblox_user:
-                    field_data.append({
-                        "field": field,
-                        "value": {
-                            "flag": 0,
-                            "username": roblox_user.username,
-                            "avatar_url": roblox_user.avatar_url,
-                            "display_name": roblox_user.display_name,
-                            "created_at": roblox_user.created_at,
-                            "avatar_url": roblox_user.avatar_url,
-                            "profile_url": roblox_user.profile_url
-                        }
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=RobloxUserValue(
+                            username=roblox_user.username,
+                            avatar_url=roblox_user.avatar_url,
+                            display_name=roblox_user.display_name,
+                            created_at=roblox_user.created_at,
+                            profile_url=roblox_user.profile_url
+                        )
+                    ))
 
                 else:
-                    field_data.append({
-                        "field": field,
-                        "value": {
-                            "flag": 1,
-                            "username": item.component.value
-                        }
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=UnresolvedUserValue(
+                            username=item.component.value
+                        )
+                    ))
 
             elif field_type == "role_select":
                 assert isinstance(item.component, discord.ui.RoleSelect)
-                field_data.append({
-                    "field": field,
-                    "value": [role.name for role in item.component.values]
-                })
+                field_data.append(FieldData(
+                    field=field,
+                    value=[role.name for role in item.component.values]
+                ))
 
             elif field_type == "selector":
                 assert isinstance(item.component, discord.ui.Select)
-                field_data.append({
-                    "field": field,
-                    "value": [str(v) for v in item.component.values]
-                })
+                field_data.append(FieldData(
+                    field=field,
+                    value=[str(v) for v in item.component.values]
+                ))
 
             elif field_type == "radio_option":
                 assert isinstance(item.component, discord.ui.RadioGroup)
                 chosen = item.component.value
-                field_data.append({
-                    "field": field,
-                    "value": [str(chosen)] if chosen else []
-                })
+                field_data.append(FieldData(
+                    field=field,
+                    value=[str(chosen)] if chosen else []
+                ))
 
             elif field_type == "check_box":
                 if isinstance(item.component, discord.ui.Checkbox):
                     only_option = self.parse_field_options(field)[:1]
-                    field_data.append({
-                        "field": field,
-                        "value": only_option if item.component.value else []
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=only_option if item.component.value else []
+                    ))
                 else:
                     assert isinstance(item.component, discord.ui.CheckboxGroup)
-                    field_data.append({
-                        "field": field,
-                        "value": [str(v) for v in item.component.values]
-                    })
+                    field_data.append(FieldData(
+                        field=field,
+                        value=[str(v) for v in item.component.values]
+                    ))
 
             else:
                 assert isinstance(item.component, discord.ui.TextInput)
-                field_data.append({
-                    "field": field,
-                    "value": item.component.value
-                })
+                field_data.append(FieldData(
+                    field=field,
+                    value=item.component.value
+                ))
 
         assert isinstance(interaction.user, discord.Member)
         opener_details = {
@@ -1670,7 +1681,7 @@ class TicketModal(discord.ui.Modal):
             "channel_id": channel_id,
             "message_id": ctx.message.id,
             "fields": self.fields,
-            "field_data": field_data,
+            "field_data": [asdict(entry) for entry in field_data],
             "ticket_name_base": ticket_name_base,
             "channel_emoji": channel_emoji,
             "logs_channel_id" : logs_channel_id,

@@ -18,6 +18,8 @@ from typing import (
     Optional,
     Tuple,
     TypeAlias,
+    Union,
+    List,
     TypeVar,
 )
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -960,11 +962,96 @@ TEXT_FIELD_TYPES: Final = {"short", "long", "member", "guild_invite"}
 DEFAULT_FIELDS: Final = [{"label": "Describe your issue", "type": "long", "length": 500}]
 
 
+@dataclass
+class MemberValue:
+    username: Optional[str]
+    member_id: int
+    avatar: str
+    created_on: str
+    joined_on: str
+    flag: int = field(default=0, init=False)
+
+
+@dataclass
+class RobloxUserValue:
+    username: str
+    avatar_url: Optional[str]
+    display_name: str
+    created_at: str
+    profile_url: str
+    flag: int = field(default=0, init=False)
+
+
+@dataclass
+class UnresolvedUserValue:
+    username: str
+    flag: int = field(default=1, init=False)
+
+
+@dataclass
+class GuildInviteValue:
+    name: str
+    icon: Optional[str]
+    member_count: Optional[int]
+    owner_id: Optional[int]
+    invite_url: str
+    flag: int = field(default=0, init=False)
+
+
+@dataclass
+class UnresolvedInviteValue:
+    invite_url: str
+    flag: int = field(default=1, init=False)
+
+
+FieldValue = Union[
+    str,
+    List[str],
+    MemberValue,
+    RobloxUserValue,
+    UnresolvedUserValue,
+    GuildInviteValue,
+    UnresolvedInviteValue,
+]
+
+
+@dataclass
+class FieldData:
+    field: Dict[str, Any]
+    value: FieldValue
+
+    @classmethod
+    def from_dict(cls, raw: Dict[str, Any]) -> FieldData:
+        """Rebuild a stored entry. Save with dataclasses.asdict()."""
+        definition: Dict[str, Any] = raw.get("field") or {}
+        raw_value: Any = raw.get("value")
+        value: FieldValue
+
+        if not isinstance(raw_value, dict):
+            value = raw_value
+        else:
+            field_type = definition.get("type")
+            data: Dict[str, Any] = {k: v for k, v in raw_value.items() if k != "flag"}
+            resolved = raw_value.get("flag") == 0
+
+            if field_type == "member":
+                value = MemberValue(**data) if resolved else UnresolvedUserValue(**data)
+            elif field_type == "roblox_user":
+                value = RobloxUserValue(**data) if resolved else UnresolvedUserValue(**data)
+            elif field_type == "guild_invite":
+                if resolved and "member_count" in data:
+                    value = GuildInviteValue(**data)
+                else:
+                    value = UnresolvedInviteValue(**data)
+            else:
+                raise ValueError(f"Unexpected dictionary value for field type {field_type!r}")
+
+        return cls(definition, value)
+
+
 @dataclass(frozen=True, slots=True)
 class BlockedUser:
     blocked: bool
     blocked_by: int | None = None
     reason: str | None = None
     blocked_at: str | None = None
-
-
