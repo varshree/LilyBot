@@ -708,7 +708,6 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         rows = await self.fetch_all(query, params)
         return [row["role_id"] for row in rows]
 
-
     async def update_ticket_panel(self, view_id: int, panel: TicketPanel) -> None:
         await self.execute(
             """
@@ -856,6 +855,21 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             "SELECT fields_json FROM ticket_view_types WHERE id = ?", (type_id,)
         )
         return json.loads(row["fields_json"] or "[]") if row else []
+
+    async def get_ticket_view_type_workflow(
+        self,
+        type_id: int,
+        workflow_type: WorkflowType,
+    ) -> Optional[TicketViewTypeWorkflow]:
+        row = await self.fetch_one(
+            """
+            SELECT *
+            FROM ticket_view_type_workflows
+            WHERE view_type_id = ? AND workflow_type = ?
+            """,
+            (type_id, workflow_type.value),
+        )
+        return TicketViewTypeWorkflow.from_row(row) if row else None
 
     async def get_ticket_ping_roles(self, type_id: int) -> list[int]:
         rows = await self.fetch_all(

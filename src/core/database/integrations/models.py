@@ -6,7 +6,7 @@ import sqlite3
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
-from enum import IntFlag
+from enum import IntFlag, StrEnum
 from math import ceil
 from typing import (
     Any,
@@ -886,6 +886,33 @@ class TicketType:
 
     def has_config_permission(self, permission: TicketTypeConfig) -> bool:
         return bool(self.configs & permission)
+
+class WorkflowType(StrEnum):
+    BEFORE_CREATION = "BEFORE_CREATION"
+    AFTER_CREATION = "AFTER_CREATION"
+    BEFORE_CLOSURE = "BEFORE_CLOSURE"
+    AFTER_CLOSURE = "AFTER_CLOSURE"
+
+
+@dataclass(frozen=True, slots=True)
+class TicketViewTypeWorkflow:
+    id: int
+    view_type_id: int
+    workflow_type: WorkflowType
+    workflow_json: dict[str, Any]
+    created_at: int
+    updated_at: int
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> TicketViewTypeWorkflow:
+        return cls(
+            id=row["id"],
+            view_type_id=row["view_type_id"],
+            workflow_type=WorkflowType(row["workflow_type"]),
+            workflow_json=json.loads(row["workflow_json"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
 
 
 @dataclass(frozen=True, slots=True)
