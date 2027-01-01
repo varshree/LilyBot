@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 export type ButtonVariant = "primary" | "secondary";
 export type ButtonSize = "md" | "sm";
 export type ButtonShape = "rounded" | "pill";
+export type ButtonColorStyle = "gradient" | "simple";
 
 const buttonVariants = cva(
   [
@@ -27,8 +28,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary:
-          "border-transparent bg-origin-border bg-linear-to-b from-[color-mix(in_srgb,var(--btn-primary-bg),white_12%)] to-[color-mix(in_srgb,var(--btn-primary-bg-hover),black_10%)] text-(--btn-primary-text) shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_4px_14px_var(--btn-primary-glow)] not-disabled:hover:brightness-108 not-disabled:hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_8px_20px_var(--btn-primary-glow)]",
+        primary: "border-transparent text-(--btn-primary-text)",
         secondary:
           "border-(--color-border) bg-(--color-surface) text-(--color-text-primary) shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] not-disabled:hover:bg-(--btn-secondary-bg)",
       },
@@ -36,12 +36,28 @@ const buttonVariants = cva(
         md: "min-h-11 px-8 text-[0.95rem] leading-none",
         sm: "min-h-9 px-5 text-sm leading-none",
       },
+      colorStyle: {
+        gradient: "",
+        simple: "",
+      },
       shape: {
         rounded: "rounded-lg",
         pill: "rounded-full",
       },
     },
     compoundVariants: [
+      {
+        variant: "primary",
+        colorStyle: "gradient",
+        class:
+          "bg-origin-border bg-linear-to-b from-[color-mix(in_srgb,var(--btn-primary-bg),white_12%)] to-[color-mix(in_srgb,var(--btn-primary-bg-hover),black_10%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_4px_14px_var(--btn-primary-glow)] not-disabled:hover:brightness-108 not-disabled:hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_8px_20px_var(--btn-primary-glow)]",
+      },
+      {
+        variant: "primary",
+        colorStyle: "simple",
+        class:
+          "bg-(--btn-primary-bg) not-disabled:hover:bg-(--btn-primary-bg-hover)",
+      },
       { shape: "rounded", size: "md", class: "px-6" },
       { shape: "rounded", size: "sm", class: "px-4" },
     ],
@@ -52,6 +68,8 @@ interface CommonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   shape?: ButtonShape;
+  /** Primary only: "gradient" (default) or "simple" for one flat colour. */
+  colorStyle?: ButtonColorStyle;
   icon?: ReactNode;
   className?: string;
   children?: ReactNode;
@@ -73,12 +91,16 @@ export default function Button({
   variant = "primary",
   size = "md",
   shape = "pill",
+  colorStyle = "gradient",
   icon,
   className,
   children,
   ...props
 }: ButtonProps) {
-  const classes = cn(buttonVariants({ variant, size, shape }), className);
+  const classes = cn(
+    buttonVariants({ variant, size, shape, colorStyle }),
+    className,
+  );
   const content = (
     <>
       {icon && (
