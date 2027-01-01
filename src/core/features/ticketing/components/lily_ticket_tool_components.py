@@ -382,20 +382,31 @@ class TicketOpenerComponent(discord.ui.LayoutView):
 
         self.container = discord.ui.Container(
             discord.ui.Section(
-                discord.ui.TextDisplay(content=f"## {ticket_name} · <@{opener_details.get('member_id', 0)}>"),
-                discord.ui.TextDisplay(content=f"> {emoji['pencil']} **User ID**: `{opener_details.get('member_id', 0)}`"),
+                discord.ui.TextDisplay(
+                    content=f"## {emoji['ticket']} {ticket_name} · <@{opener_details.get('member_id', 0)}>"
+                ),
                 discord.ui.TextDisplay(
                     content=(
-                        "### MEMBER SINCE\n"
-                        f"{emoji['calender']} {opener_details.get('created_on')} "
-                        f"{emoji['calender']} {opener_details.get('joined_on')}"
+                        f"{emoji['user']} **User ID**\n"
+                        f"`{opener_details.get('member_id', 0)}`"
+                    )
+                ),
+                discord.ui.TextDisplay(
+                    content=(
+                        f"{emoji['calender']} **Account Created**\n"
+                        f"{opener_details.get('created_on')}\n\n"
+                        f"{emoji['member']} **Joined Server**\n"
+                        f"{opener_details.get('joined_on')}"
                     )
                 ),
                 accessory=discord.ui.Thumbnail(
                     media=opener_details.get("avatar", 0),
                 ),
             ),
-            discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
         )
 
         if ticket_mentions:
@@ -1496,7 +1507,6 @@ class TicketModal(discord.ui.Modal):
             
             elif field_type == "member":
                 assert isinstance(item.component, discord.ui.TextInput)
-                # Try fetching the member details.
                 try:
                     user = re.sub(r"[^\w.]", "", str(item.component.value).lstrip("@")).lower()
 
@@ -1866,38 +1876,116 @@ class TicketSelectComponent(discord.ui.LayoutView):
             )
 
 class TicketLogComponent(discord.ui.LayoutView):
-    def __init__(self, ticket_opener: int, ticket_closed_by: int ,ticket_type: str, reason: str, transcript_file_name: str) -> None:
+    def __init__(
+            self, 
+            ticket_opener: int, 
+            ticket_closed_by: int,
+            ticket_type: str, 
+            reason: str, 
+            transcript_file_name: str
+        ) -> None:
         super().__init__(timeout=10)    
 
         container = discord.ui.Container(
-            discord.ui.TextDisplay(content=f"# Ticket Log | {ticket_type}"),
-            discord.ui.TextDisplay(content=f"### Ticket Opener\n- <@{ticket_opener}>"),
-            discord.ui.TextDisplay(content=f"### Ticket Closed by\n- <@{ticket_closed_by}>"),
-            discord.ui.TextDisplay(content=f"### Reason\n- {reason}"),
-            discord.ui.TextDisplay(content="### Ticket Transcripts"),
+            discord.ui.TextDisplay(
+                content=(
+                    f"# {emoji['ticket']} Ticket Transcript\n"
+                    f"> **Category:** {ticket_type.replace('_', ' ').title()}"
+                )
+            ),
+
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
+
+            discord.ui.TextDisplay(
+                content=(
+                    f"**{emoji['user']} Ticket Opener**\n"
+                    f"> <@{ticket_opener}>"
+                )
+            ),
+
+            discord.ui.TextDisplay(
+                content=(
+                    f"**{emoji['shield']} Closed By**\n"
+                    f"> <@{ticket_closed_by}>\n\n"
+                    f"**{emoji['pencil']} Closure Reason**\n"
+                    f"> {reason}"
+                )
+            ),
+
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
+
+            discord.ui.TextDisplay(
+                content=f"**{emoji['paper_clip']} Transcript Attachment**"
+            ),
+
             discord.ui.File(
                 media=f"attachment://{transcript_file_name}",
             ),
-            discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
         )
 
         self.add_item(container)
 
 class TicketLogDirectMessage(discord.ui.LayoutView):
-    def __init__(self, ticket_type: str, ticket_closed_by: int, reason: str, server_name: str, transcript_file_name: str):
-
+    def __init__(
+        self,
+        ticket_type: str,
+        ticket_closed_by: int,
+        reason: str,
+        server_name: str,
+        transcript_file_name: str
+    ):
         super().__init__(timeout=10)
 
         container = discord.ui.Container(
-            discord.ui.TextDisplay(content=f"## Ticket Closed | {ticket_type}"),
-            discord.ui.TextDisplay(content=f"### Handled by\n- <@{ticket_closed_by}>"),
-            discord.ui.TextDisplay(content=f"### Reason\n- {reason}"),
-            discord.ui.TextDisplay(content=f"### Server\n- {server_name}"),
-            discord.ui.TextDisplay(content="### Transcript"),
+            discord.ui.TextDisplay(
+                content=(
+                    f"## {emoji['ticket']} Ticket Closed\n"
+                    f"**Category:** {ticket_type.replace('_', ' ').title()}"
+                )
+            ),
+
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
+
+            discord.ui.TextDisplay(
+                content=(
+                    f"**{emoji['staff']} Handled By**\n"
+                    f"<@{ticket_closed_by}>\n\n"
+                    f"**{emoji['pencil']} Closure Reason**\n"
+                    f"{reason}"
+                )
+            ),
+
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
+            discord.ui.TextDisplay(
+                content=(
+                    f"**{emoji['pin']} Server**\n"
+                    f"{server_name}"
+                )
+            ),
+
+            discord.ui.Separator(
+                visible=True,
+                spacing=discord.SeparatorSpacing.small
+            ),
+            discord.ui.TextDisplay(
+                content=f"**{emoji['paper_clip']} Ticket Transcript**"
+            ),
+
             discord.ui.File(
                 media=f"attachment://{transcript_file_name}",
             ),
-            discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
         )
 
         self.add_item(container)
