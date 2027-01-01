@@ -38,7 +38,10 @@ from src.core.database.integrations.models import (
     UnresolvedUserValue,
     GuildInviteValue,
     UnresolvedInviteValue,
-    TicketSection, TicketViewSummary
+    TicketSection, TicketViewSummary,
+    WorkflowType,
+    WorkflowStatus,
+    WorkflowContext
 )
 
 from src.core.utils.embeds.sLilyEmbed import (
@@ -56,6 +59,8 @@ from src.core.database.integrations.models import (
     TicketPanel,
     TicketType
 )
+
+from src.core.features.ticketing.workflow.ticket_workflow import execute_workflow
 
 from src.core.utils.lily_utility import fetch_roblox_user
 
@@ -1510,11 +1515,14 @@ class TicketModal(discord.ui.Modal):
                 ephemeral=True
             )
             return
-
+        
+        workflow_datas = {
+            "form": {},
+            "discord": {}
+        }
         for data in self.components:
             field = data["field"]
             item = data["item"]
-
             field_type = field["type"]
 
             if field_type == "file_upload":
@@ -1544,6 +1552,7 @@ class TicketModal(discord.ui.Modal):
                             joined_on=f"<t:{int(member.joined_at.timestamp())}:R>" if member.joined_at else "<t:0:R>"
                         )
                     ))
+                    workflow_datas["form"][field["key"]] = member.id
                 except Exception:
                     logger.warning(
                         "TicketModal.on_submit: could not resolve member field value %r, falling back to raw text",
@@ -1556,8 +1565,8 @@ class TicketModal(discord.ui.Modal):
                             username=item.component.value
                         )
                     ))
+                    workflow_datas["form"][field["key"]] = None
 
-                ...
 
             elif field_type == "guild_invite":
                 assert isinstance(item.component, discord.ui.TextInput)
@@ -1586,6 +1595,7 @@ class TicketModal(discord.ui.Modal):
                                 invite_url=f"https://discord.com/invite/{invite.code}"
                             )
                         ))
+                    workflow_datas["form"][field["key"]] = invite.code
                 except Exception:
                     logger.warning(
                         "TicketModal.on_submit: could not resolve guild invite field value %r, falling back to raw text",
@@ -1598,6 +1608,8 @@ class TicketModal(discord.ui.Modal):
                             invite_url=item.component.value
                         )
                     ))
+
+                    workflow_datas["form"][field["key"]] = None
 
             elif field_type == "roblox_user":
                 assert isinstance(item.component, discord.ui.TextInput)
@@ -1615,6 +1627,7 @@ class TicketModal(discord.ui.Modal):
                             profile_url=roblox_user.profile_url
                         )
                     ))
+                    workflow_datas["form"][field["key"]] = roblox_user.id
 
                 else:
                     field_data.append(FieldData(
@@ -1623,6 +1636,7 @@ class TicketModal(discord.ui.Modal):
                             username=item.component.value
                         )
                     ))
+                    workflow_datas["form"][field["key"]] = None
 
             elif field_type == "role_select":
                 assert isinstance(item.component, discord.ui.RoleSelect)
@@ -1630,6 +1644,9 @@ class TicketModal(discord.ui.Modal):
                     field=field,
                     value=[role.name for role in item.component.values]
                 ))
+                workflow_datas["form"][field["key"]] = [
+                    role.id for role in item.component.values
+                ]
 
             elif field_type == "selector":
                 assert isinstance(item.component, discord.ui.Select)
@@ -1637,6 +1654,9 @@ class TicketModal(discord.ui.Modal):
                     field=field,
                     value=[str(v) for v in item.component.values]
                 ))
+                workflow_datas["form"][field["key"]] = [
+                    str(v) for v in item.component.values
+                ]
 
             elif field_type == "radio_option":
                 assert isinstance(item.component, discord.ui.RadioGroup)
@@ -1645,6 +1665,7 @@ class TicketModal(discord.ui.Modal):
                     field=field,
                     value=[str(chosen)] if chosen else []
                 ))
+                workflow_datas["form"][field["key"]] = str(chosen) if chosen else None
 
             elif field_type == "check_box":
                 if isinstance(item.component, discord.ui.Checkbox):
@@ -1653,12 +1674,18 @@ class TicketModal(discord.ui.Modal):
                         field=field,
                         value=only_option if item.component.value else []
                     ))
+                    workflow_datas["form"][field["key"]] = (
+                        only_option[0] if item.component.value and only_option else None
+                    )
                 else:
                     assert isinstance(item.component, discord.ui.CheckboxGroup)
                     field_data.append(FieldData(
                         field=field,
                         value=[str(v) for v in item.component.values]
                     ))
+                    workflow_datas["form"][field["key"]] = [
+                        str(v) for v in item.component.values
+                    ]
 
             else:
                 assert isinstance(item.component, discord.ui.TextInput)
@@ -1666,8 +1693,36 @@ class TicketModal(discord.ui.Modal):
                     field=field,
                     value=item.component.value
                 ))
+                workflow_datas["form"][field["key"]] = item.component.value
 
         assert isinstance(interaction.user, discord.Member)
+
+
+        # Ticket workflow BEFORE_CREATION goes here
+        # Goal is to validate all values from the user conditionally
+
+        ticket_view_id = self.ticket.id
+        workflow = await bot_db.get_ticket_view_type_workflow(
+            type_id=ticket_view_id,
+            workflow_type=WorkflowType.BEFORE_CREATION
+        )
+
+        if workflow is not None:
+            result = await execute_workflow(
+                workflow=workflow.workflow_json,
+                context=WorkflowContext(values=workflow_datas),
+            )
+
+            if result.status == WorkflowStatus.REJECTED:
+                await interaction.followup.send(
+                    embed=simple_embed(
+                        result.message or "Your ticket request was rejected due to a workflow",
+                        'cross'
+                    ),
+                    ephemeral=True
+                )
+                return
+
         opener_details = {
             "username": interaction.user.global_name,
             "member_id": interaction.user.id,
@@ -2557,7 +2612,6 @@ class AddPanelModal(discord.ui.Modal):
                 }
             ],
         }
-
         try:
             tv = await bot_db.save_ticket_view(guild.id, spawn.id, message.id, config)
         except Exception as exc:

@@ -893,6 +893,21 @@ class WorkflowType(StrEnum):
     BEFORE_CLOSURE = "BEFORE_CLOSURE"
     AFTER_CLOSURE = "AFTER_CLOSURE"
 
+class WorkflowStatus(StrEnum):
+    CONTINUE = "CONTINUE"
+    REJECTED = "REJECTED"
+    FAILED = "FAILED"
+    COMPLETED = "COMPLETED"
+
+@dataclass(frozen=True, slots=True)
+class WorkflowResult:
+    status: WorkflowStatus
+    message: str | None = None
+
+
+@dataclass(slots=True)
+class WorkflowContext:
+    values: dict[str, Any]
 
 @dataclass(frozen=True, slots=True)
 class TicketViewTypeWorkflow:
@@ -986,8 +1001,13 @@ FIELD_TYPES: Final[Dict[TicketFieldType, Tuple[str, str]]]  = {
     "check_box": ("Checkbox", "Allows users to toggle a predefined option on or off.")
 }
 TEXT_FIELD_TYPES: Final = {"short", "long", "member", "guild_invite"}
-DEFAULT_FIELDS: Final = [{"label": "Describe your issue", "type": "long", "length": 500}]
-
+DEFAULT_FIELDS: Final = [
+    {
+        "label": "Describe your issue",
+        "type": "long",
+        "length": 500
+    }
+]
 
 @dataclass
 class MemberValue:

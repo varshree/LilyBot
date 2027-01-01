@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Collection, Literal, Optional, TypeVar
 
 from rapidfuzz import fuzz, process
+from uuid import uuid4
 
 import json
 import sqlite3
@@ -871,6 +872,32 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
         )
         return TicketViewTypeWorkflow.from_row(row) if row else None
 
+    async def add_ticket_workflow(
+        self,
+        type_id: int,
+        workflow_type: WorkflowType,
+        workflow_json: dict[str, Any],
+    ) -> None:
+        await self.execute(
+            """
+            INSERT INTO ticket_view_type_workflows (
+                view_type_id,
+                workflow_type,
+                workflow_json
+            )
+            VALUES (?, ?, ?)
+            ON CONFLICT(view_type_id, workflow_type)
+            DO UPDATE SET
+                workflow_json = excluded.workflow_json,
+                updated_at = unixepoch()
+            """,
+            (
+                type_id,
+                workflow_type.value,
+                json.dumps(workflow_json),
+            ),
+        )
+
     async def get_ticket_ping_roles(self, type_id: int) -> list[int]:
         rows = await self.fetch_all(
             "SELECT role_id FROM ticket_view_type_ping_roles WHERE type_id = ?", (type_id,)
@@ -927,6 +954,10 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 raise LilyError("A panel can hold at most 25 ticket types.")
             if row["taken"]:
                 raise LilyError(f"Base name `{ticket_base_name}` is already used in this panel.")
+
+            for field in fields or []:
+                if not field.get("key"):
+                    field["key"] = f"{field['type']}_{uuid4().hex[:12]}"
 
             cursor = await conn.execute(
                 """
@@ -999,12 +1030,23 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
 
     # ------------------------------ fields -------------------------------- #
 
-    async def set_ticket_fields(self, type_id: int, fields: list[dict[str, Any]]) -> None:
+    async def set_ticket_fields(
+        self,
+        type_id: int,
+        fields: list[dict[str, Any]],
+    ) -> None:
+        for field in fields:
+            field.setdefault(
+                "key",
+                f"{field['type']}_{uuid4().hex[:12]}"
+            )
+
         updated = await self.execute(
             "UPDATE ticket_view_types SET fields_json = ? WHERE id = ?",
             (json.dumps(fields), type_id),
             row_count=True,
         )
+
         if not updated:
             raise LilyError("Ticket type not found.")
 
@@ -1022,18 +1064,29 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
             )
             if row is None:
                 raise LilyError("Ticket type not found.")
+
             fields = json.loads(row["fields_json"] or "[]")
 
             if index is None:
                 if len(fields) >= 5:
-                    raise LilyError(f"A form can hold at most 5 fields.")
+                    raise LilyError("A form can hold at most 5 fields.")
+
+                assert entry is not None
+                entry["key"] = f"{entry['type']}_{uuid4().hex[:12]}"
                 fields.append(entry)
+
             else:
-                if index >= len(fields) or (expected is not None and fields[index] != expected):
-                    raise LilyError("That field changed or no longer exists. Reopen the form fields.")
+                if index >= len(fields) or (
+                    expected is not None and fields[index] != expected
+                ):
+                    raise LilyError(
+                        "That field changed or no longer exists. Reopen the form fields."
+                    )
+
                 if entry is None:
                     fields.pop(index)
                 else:
+                    entry["key"] = fields[index]["key"]
                     fields[index] = entry
 
             await conn.execute(
@@ -1103,19 +1156,35 @@ class BotGlobalsDatabaseAccess(LilyDatabaseAccess):
                 )
 
             for position, ticket in enumerate(config["Tickets"]):
+                fields = [dict(f) for f in ticket.get("fields") or []]
+
+                for field in fields:
+                    if not field.get("key"):
+                        field["key"] = f"{field['type']}_{uuid4().hex[:12]}"
+
                 cursor = await conn.execute(
                     """
                     INSERT INTO ticket_view_types
                         (view_id, position, label, description, emoji, channel_id,
-                         channel_emoji, ticket_base_name, fields_json, configs)
+                        channel_emoji, ticket_base_name, fields_json, configs)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (view_id, position, ticket["label"], ticket.get("description"), ticket.get("emoji"),
-                     _to_int(ticket.get("channel_id")), ticket.get("channel_emoji"),
-                     ticket["ticket_base_name"], json.dumps(ticket.get("fields") or []),
-                     int(ticket.get("configs", TicketTypeConfig.ALL))),
+                    (
+                        view_id,
+                        position,
+                        ticket["label"],
+                        ticket.get("description"),
+                        ticket.get("emoji"),
+                        _to_int(ticket.get("channel_id")),
+                        ticket.get("channel_emoji"),
+                        ticket["ticket_base_name"],
+                        json.dumps(fields),
+                        int(ticket.get("configs", TicketTypeConfig.ALL)),
+                    ),
                 )
+
                 type_id = cursor.get_cursor().lastrowid
+
                 ping_roles = {_to_int(r) for r in ticket.get("ping_roles") or []} - {None}
                 if ping_roles:
                     await conn.executemany(
