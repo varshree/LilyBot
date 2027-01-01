@@ -90,6 +90,8 @@ function CreatePanelForm({
         />
       </Row>
       <Button
+        shape="rounded"
+        colorStyle="simple"
         className="justify-self-end"
         disabled={!valid || save.isPending || save.isSuccess}
         onClick={() =>
@@ -107,7 +109,11 @@ function CreatePanelForm({
       </Button>
       <Status save={save} />
       {createdId && save.data?.warning && (
-        <Button variant="secondary" onClick={() => onOpen(createdId)}>
+        <Button
+          shape="rounded"
+          variant="secondary"
+          onClick={() => onOpen(createdId)}
+        >
           Open panel
         </Button>
       )}
@@ -183,7 +189,12 @@ export default function TicketPanels() {
     <main className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 md:p-6">
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Ticket panels</h1>
-        <Button size="sm" onClick={() => setCreating(true)}>
+        <Button
+          colorStyle="simple"
+          shape="rounded"
+          size="sm"
+          onClick={() => setCreating(true)}
+        >
           <PlusIcon />
           Create panel
         </Button>

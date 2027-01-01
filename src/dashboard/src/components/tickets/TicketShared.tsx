@@ -189,14 +189,19 @@ export function ConfirmDelete({
         </p>
         <div className="flex justify-end gap-2">
           <Button
-            variant="secondary"
             shape="rounded"
+            variant="secondary"
             size="sm"
             onClick={onCancel}
           >
             Cancel
           </Button>
-          <Button size="sm" onClick={onConfirm} shape="rounded">
+          <Button
+            shape="rounded"
+            colorStyle="simple"
+            size="sm"
+            onClick={onConfirm}
+          >
             Delete section
           </Button>
         </div>

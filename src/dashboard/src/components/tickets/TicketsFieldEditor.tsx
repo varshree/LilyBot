@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import Button from "../button/Button";
 import { Input } from "@/components/ui/input";
@@ -61,14 +61,12 @@ export function FieldsEditor({
   path,
   initial,
   types,
-  onClose,
   onDirty,
 }: {
   guildId: string;
   path: string;
   initial: Field[];
   types: FieldType[];
-  onClose: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
   const [fields, setList] = useState(() =>
@@ -82,10 +80,11 @@ export function FieldsEditor({
   const dirty = JSON.stringify(toBody(fields)) !== saved;
   const setFields = (next: typeof fields) => {
     setList(next);
-    onDirty(JSON.stringify(toBody(next)) !== saved);
     if (!save.isPending) save.reset();
   };
   const save = useTicketSave(guildId);
+  // An open field draft counts too, so closing the tab can't drop it silently.
+  useEffect(() => onDirty(dirty || !!editing), [dirty, editing, onDirty]);
   const update = (key: number, patch: Partial<Field>) =>
     setEditing((e) =>
       e && e.draft.key === key ? { ...e, draft: { ...e.draft, ...patch } } : e,
@@ -101,10 +100,7 @@ export function FieldsEditor({
     save.mutate(
       { method: "PUT", path, body: { fields: body } },
       {
-        onSuccess: () => {
-          setSaved(JSON.stringify(body));
-          onDirty(false);
-        },
+        onSuccess: () => setSaved(JSON.stringify(body)),
       },
     );
   };
@@ -212,6 +208,7 @@ export function FieldsEditor({
             Cancel
           </Button>
           <Button
+            colorStyle="simple"
             size="sm"
             disabled={!!issue}
             onClick={() => {
@@ -237,9 +234,8 @@ export function FieldsEditor({
           {fields.length} of 5 fields
         </p>
         <Button
+          colorStyle="simple"
           size="sm"
-          className="size-9 px-0"
-          aria-label="Add field"
           disabled={fields.length >= 5 || !types.length}
           onClick={() =>
             setEditing({
@@ -254,6 +250,7 @@ export function FieldsEditor({
           }
         >
           <PlusIcon />
+          Add field
         </Button>
       </div>
       <ol className="divide-y divide-(--color-border)">
@@ -283,10 +280,20 @@ export function FieldsEditor({
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Status save={save} />
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" size="sm" onClick={onClose}>
-          Cancel
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!dirty || save.isPending}
+          onClick={() =>
+            setFields(
+              (JSON.parse(saved) as Field[]).map((f, key) => ({ ...f, key })),
+            )
+          }
+        >
+          Reset
         </Button>
         <Button
+          colorStyle="simple"
           size="sm"
           disabled={!dirty || !!error || save.isPending}
           onClick={submit}
